@@ -24,7 +24,7 @@ namespace Rc
         TableLayoutPanel root;
         readonly ToolTip tip = new ToolTip();
         LogView log;
-        FlatButton openBtn, pauseBtn, closeBtn;
+        NativeButton openBtn, pauseBtn, closeBtn;
         CheckBox closeOnDoneBox, onTopBox;
         System.Windows.Forms.Timer timer;
         readonly TaskbarProgress taskbar = new TaskbarProgress();
@@ -86,7 +86,7 @@ namespace Rc
             speedLbl = new Label { Dock = DockStyle.Right, AutoSize = true, Font = Theme.Semi(9.75f), TextAlign = ContentAlignment.MiddleRight, Padding = new Padding(12, 4, 0, 0), UseMnemonic = false };
             statusLbl = new LineLabel(Theme.UI(9.75f), Theme.Muted, 24) { Dock = DockStyle.Fill };
             statusRow.Controls.Add(statusLbl); statusRow.Controls.Add(speedLbl);
-            bar = new FlatBar { Dock = DockStyle.Top, Height = 10 };
+            bar = new FlatBar { Dock = DockStyle.Top, Height = 8 };
             graph = new SpeedGraph { Dock = DockStyle.Top, Height = 64 };
             var phaseRow = new Panel { Dock = DockStyle.Top, Height = 40, BackColor = Theme.Card };
             pctLbl = new Label { Dock = DockStyle.Right, Width = 110, Font = Theme.Light(19.5f), TextAlign = ContentAlignment.MiddleRight, Text = "0%", UseMnemonic = false };
@@ -98,7 +98,7 @@ namespace Rc
             // current item card
             fileCard = new Card { Dock = DockStyle.Fill, Visible = false };
             fileNameLbl = new LineLabel(Theme.Semi(9.75f), Theme.Text, 22);
-            fileBar = new FlatBar { Dock = DockStyle.Top, Height = 5 };
+            fileBar = new FlatBar { Dock = DockStyle.Top, Height = 6 };
             fileInfoLbl = new LineLabel(Theme.UI(8.25f), Theme.Muted, 20);
             AddStack(fileCard, fileNameLbl, Spacer(8), fileBar, Spacer(6), fileInfoLbl);
             root.Controls.Add(fileCard, 0, 2);
@@ -119,9 +119,9 @@ namespace Rc
             // footer
             var footer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 10, 0, 0), BackColor = Theme.Back };
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = Theme.Back };
-            openBtn = new FlatButton("Open destination") { Margin = new Padding(0) };
-            pauseBtn = new FlatButton("Pause") { Visible = false };
-            closeBtn = new FlatButton("Cancel");
+            openBtn = new NativeButton("Open destination") { Margin = new Padding(0) };
+            pauseBtn = new NativeButton("Pause") { Visible = false };
+            closeBtn = new NativeButton("Cancel");
             buttons.Controls.Add(openBtn); buttons.Controls.Add(pauseBtn); buttons.Controls.Add(closeBtn);
             resultLbl = new Label { Dock = DockStyle.Fill, Font = Theme.Semi(9f), TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, AutoEllipsis = true, Padding = new Padding(0, 0, 8, 0) };
             footer.Controls.Add(resultLbl); footer.Controls.Add(buttons);
@@ -218,7 +218,6 @@ namespace Rc
         {
             var accent = Theme.Accent(j.Mode);
             Icon = Theme.MakeIcon(j.Mode);
-            bar.SetColor(accent); fileBar.SetColor(accent);
             graph.Accent = accent;
             speedLbl.ForeColor = accent;
             string verb = j.Mode == JobMode.Copy ? "Copying" : j.Mode == JobMode.Move ? "Moving" : j.Mode == JobMode.Backup ? "Backing up" : "Creating links";
@@ -252,7 +251,8 @@ namespace Rc
             bar.Value = 0; pctLbl.Text = "0%";
             ShowFileCard(false);
             graph.Clear();
-            closeBtn.Text = "Cancel"; closeBtn.Normal(); closeBtn.Enabled = true;
+            closeBtn.Text = "Cancel"; closeBtn.Enabled = true; AcceptButton = null;
+            bar.SetState(BarState.Normal); fileBar.SetState(BarState.Normal);
             pauseBtn.Text = "Pause"; pauseBtn.Enabled = true; pauseBtn.Visible = true;
             paused = false; suspended = null; closeAt = -1;
             taskbar.State(Handle, TaskbarState.Normal); taskbar.Value(Handle, 0);
@@ -288,12 +288,12 @@ namespace Rc
             }
             resultLbl.Text = summary; resultLbl.ForeColor = resCol;
             tip.SetToolTip(resultLbl, summary);
-            if (st.Result == "ok") { bar.Value = 100; pctLbl.Text = "100%"; } else bar.SetColor(col);
+            if (st.Result == "ok") { bar.Value = 100; pctLbl.Text = "100%"; } else bar.SetState(st.Result == "error" ? BarState.Error : BarState.Paused);
             speedLbl.Text = st.AvgText ?? "";
             ShowFileCard(false);
             pauseBtn.Visible = false;
             paused = false; suspended = null;
-            closeBtn.Text = "Close"; closeBtn.Primary(Theme.Accent(spec.Mode)); closeBtn.Enabled = true;
+            closeBtn.Text = "Close"; closeBtn.Enabled = true; AcceptButton = closeBtn; closeBtn.Focus();
             Text = phase + " - " + WindowTitle(spec);
             if (closeOnDoneBox.Checked && st.Result == "ok" && bad == 0 && (!useQueue || JobQueue.Files().Length == 0))
                 closeAt = clock.Elapsed.TotalSeconds + 4;
@@ -320,6 +320,7 @@ namespace Rc
                 suspended = st.Proc;
                 Native.Suspend(suspended, true);
                 pauseBtn.Text = "Resume";
+                bar.SetState(BarState.Paused); fileBar.SetState(BarState.Paused);
                 phaseLbl.Text = "Paused";
                 speedLbl.Text = "paused";
                 taskbar.State(Handle, TaskbarState.Paused);
@@ -332,6 +333,7 @@ namespace Rc
                 st.PausedSecs += now - pauseStart;
                 paused = false; st.Paused = false;
                 pauseBtn.Text = "Pause";
+                bar.SetState(BarState.Normal); fileBar.SetState(BarState.Normal);
                 taskbar.State(Handle, TaskbarState.Normal);
                 log.Append(new LogEntry(LogKind.Info, "Resumed"));
             }

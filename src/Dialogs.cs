@@ -14,7 +14,7 @@ namespace Rc
         readonly ListView list;
         readonly CheckBox allBox;
         readonly Label countLbl;
-        readonly FlatButton customBtn;
+        readonly NativeButton customBtn;
         bool bulk;
 
         public ConflictDialog(List<Conflict> items, JobMode mode)
@@ -25,17 +25,16 @@ namespace Rc
             Font = Theme.UI(9.75f);
             BackColor = Theme.Back;
             Text = "Files already exist";
-            ClientSize = new Size(780, 560);
-            MinimumSize = new Size(640, 420);
+            ClientSize = new Size(760, 680);
+            MinimumSize = new Size(620, 560);
             StartPosition = FormStartPosition.CenterParent;
             ShowInTaskbar = false;
             MinimizeBox = false;
             Icon = Theme.MakeIcon(mode);
-            var accent = Theme.Accent(mode);
 
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(20, 14, 20, 16) };
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 74));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 186));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
 
@@ -48,10 +47,11 @@ namespace Rc
             root.Controls.Add(head, 0, 0);
 
             int newer = items.Count(c => c.Class == "Newer");
-            var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(0, 4, 0, 0) };
-            opts.Controls.Add(OptionButton("Replace all", "Overwrite the files on the destination", "replace", accent));
-            opts.Controls.Add(OptionButton("Skip all", "Keep the destination files, only add new ones", "skip", accent));
-            opts.Controls.Add(OptionButton("Replace only if mine is newer (" + newer + ")", "Skip files that are newer or the same age on the destination", "newer", accent));
+            var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(0, 2, 0, 0) };
+            opts.Controls.Add(Option("Replace the files in the destination", "Overwrite all " + items.Count + " file(s) with yours", "replace"));
+            opts.Controls.Add(Option("Skip these files", "Keep the destination files, only add new ones", "skip"));
+            opts.Controls.Add(Option("Replace only if mine is newer", newer + " of " + items.Count + " file(s) are newer than the destination copy", "newer"));
+            opts.Resize += (s, e) => { foreach (Control c in opts.Controls) c.Width = opts.ClientSize.Width - 4; };
             root.Controls.Add(opts, 0, 1);
 
             var listCard = new Card { Dock = DockStyle.Fill, Padding = new Padding(10, 8, 10, 8) };
@@ -77,15 +77,15 @@ namespace Rc
                 s1.ForeColor = s2.ForeColor = Theme.Text; s1.BackColor = s2.BackColor = Theme.Card;
                 list.Items.Add(it);
             }
-            allBox = new CheckBox { Dock = DockStyle.Top, Text = "Select all  (ticked = replace)", Checked = true, Height = 28, BackColor = Theme.Card, ForeColor = Theme.Text };
+            allBox = new CheckBox { Dock = DockStyle.Top, Text = "Or decide for each file - ticked files are replaced:", Checked = true, Height = 28, BackColor = Theme.Card, ForeColor = Theme.Text };
             listCard.Controls.Add(list);
             listCard.Controls.Add(allBox);
             root.Controls.Add(listCard, 0, 2);
 
             var footer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 12, 0, 0) };
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false };
-            customBtn = new FlatButton("Replace selected") { Margin = new Padding(0) };
-            var cancelBtn = new FlatButton("Cancel");
+            customBtn = new NativeButton("Replace selected") { Margin = new Padding(0) };
+            var cancelBtn = new NativeButton("Cancel");
             buttons.Controls.Add(customBtn); buttons.Controls.Add(cancelBtn);
             countLbl = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, TextAlign = ContentAlignment.MiddleLeft };
             footer.Controls.Add(countLbl); footer.Controls.Add(buttons);
@@ -115,15 +115,9 @@ namespace Rc
             UpdateCount();
         }
 
-        Button OptionButton(string title, string desc, string action, Color accent)
+        Button Option(string title, string note, string action)
         {
-            var b = new Button
-            {
-                Text = title + "\r\n" + desc, TextAlign = ContentAlignment.MiddleLeft, Size = new Size(236, 62), Margin = new Padding(0, 0, 10, 0),
-                FlatStyle = FlatStyle.Flat, BackColor = Theme.Button, ForeColor = Theme.Text, Cursor = Cursors.Hand, UseMnemonic = false, Padding = new Padding(8, 0, 4, 0)
-            };
-            b.FlatAppearance.BorderColor = Theme.ButtonBorder;
-            b.FlatAppearance.MouseOverBackColor = Color.FromArgb(Theme.Dark ? 40 : 18, accent);
+            var b = new CommandLink(title, note) { Height = 58, Width = 700, Margin = new Padding(0, 0, 0, 2) };
             b.Click += (s, e) => { Choice = new ConflictChoice { Action = action }; DialogResult = DialogResult.OK; };
             return b;
         }
@@ -181,9 +175,8 @@ namespace Rc
                 radios.Add(rb);
                 y += 63;
             }
-            var ok = new FlatButton("Create links") { Location = new Point(270, 378), AutoSize = false, Size = new Size(110, 34) };
-            ok.Primary(Theme.Accent(JobMode.Link));
-            var cancel = new FlatButton("Cancel") { Location = new Point(390, 378), AutoSize = false, Size = new Size(90, 34) };
+            var ok = new NativeButton("Create links") { Location = new Point(270, 378), AutoSize = false, Size = new Size(110, 34) };
+            var cancel = new NativeButton("Cancel") { Location = new Point(390, 378), AutoSize = false, Size = new Size(90, 34) };
             Controls.Add(ok); Controls.Add(cancel);
             AcceptButton = ok; CancelButton = cancel;
             ok.Click += (s, e) => { Result = (string)radios.First(r => r.Checked).Tag; DialogResult = DialogResult.OK; };
@@ -269,8 +262,8 @@ namespace Rc
                 Controls.Add(err);
             }
             var footer = new Panel { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(16, 6, 16, 12) };
-            var close = new FlatButton("Close") { Dock = DockStyle.Right, AutoSize = false, Width = 90 };
-            var copy = new FlatButton("Copy text") { Dock = DockStyle.Right, AutoSize = false, Width = 100 };
+            var close = new NativeButton("Close") { Dock = DockStyle.Right, AutoSize = false, Width = 90 };
+            var copy = new NativeButton("Copy text") { Dock = DockStyle.Right, AutoSize = false, Width = 100 };
             footer.Controls.Add(copy); footer.Controls.Add(close);
             Controls.Add(footer);
             close.Click += (s, e) => Close();

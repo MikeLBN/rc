@@ -108,9 +108,21 @@ namespace Rc
             if (c.IsHandleCreated) apply();
         }
 
-        public static Font UI(float size) { return new Font("Segoe UI", size, FontStyle.Regular); }
-        public static Font Semi(float size) { return new Font("Segoe UI Semibold", size, FontStyle.Regular); }
-        public static Font Light(float size) { return new Font("Segoe UI Light", size, FontStyle.Regular); }
+        // Windows 11 uses Segoe UI Variable; Windows 10 has Segoe UI
+        static System.Collections.Generic.HashSet<string> families;
+        static string FirstInstalled(params string[] names)
+        {
+            if (families == null)
+            {
+                families = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                try { using (var ifc = new System.Drawing.Text.InstalledFontCollection()) foreach (var f in ifc.Families) families.Add(f.Name); } catch { }
+            }
+            foreach (var n in names) if (families.Contains(n)) return n;
+            return names[names.Length - 1];
+        }
+        public static Font UI(float size) { return new Font(FirstInstalled("Segoe UI Variable Text", "Segoe UI"), size, FontStyle.Regular); }
+        public static Font Semi(float size) { return new Font(FirstInstalled("Segoe UI Variable Text Semibold", "Segoe UI Semibold"), size, FontStyle.Regular); }
+        public static Font Light(float size) { return new Font(FirstInstalled("Segoe UI Variable Display Light", "Segoe UI Light"), size, FontStyle.Regular); }
 
         public static GraphicsPath Rounded(RectangleF r, float radius)
         {
@@ -194,34 +206,36 @@ namespace Rc
         }
     }
 
-    public class FlatBar : Control
+    public enum BarState { Normal = 1, Error = 2, Paused = 3 }
+
+    /// <summary>The native Windows progress bar (Windows 11: thin, rounded, accent colour; red on error, yellow when paused).</summary>
+    public class FlatBar : ProgressBar
     {
-        double value;
-        public Color BarColor = Theme.Accent(JobMode.Copy);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+        BarState state = BarState.Normal;
         public FlatBar()
         {
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
-            BackColor = Theme.Card;
+            Minimum = 0; Maximum = 1000;
+            Style = ProgressBarStyle.Continuous;
         }
-        public double Value
+        public new double Value
         {
-            get { return value; }
-            set { double v = Math.Max(0, Math.Min(100, value)); if (Math.Abs(v - this.value) > 0.01) { this.value = v; Invalidate(); } }
+            get { return base.Value / 10.0; }
+            set
+            {
+                int v = (int)Math.Round(Math.Max(0, Math.Min(100, value)) * 10);
+                if (v == base.Value) return;
+                // the native bar animates slowly towards a new value; stepping past it and back makes it jump straight there
+                if (v < Maximum) { base.Value = v + 1; base.Value = v; }
+                else { base.Value = v; base.Value = v - 1; base.Value = v; }
+            }
         }
-        public void SetColor(Color c) { BarColor = c; Invalidate(); }
-        protected override void OnPaint(PaintEventArgs e)
+        public void SetState(BarState s)
         {
-            var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(BackColor);
-            float rad = Height / 2f;
-            using (var track = Theme.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), rad))
-            using (var b = new SolidBrush(Theme.Track)) g.FillPath(b, track);
-            float w = (float)((Width - 1) * value / 100.0);
-            if (w > 0.5f)
-                using (var bar = Theme.Rounded(new RectangleF(0, 0, Math.Max(w, Height), Height - 1), rad))
-                using (var b = new SolidBrush(BarColor)) g.FillPath(b, bar);
+            state = s;
+            if (IsHandleCreated) SendMessage(Handle, 0x410, (IntPtr)(int)s, IntPtr.Zero);     // PBM_SETSTATE
         }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); if (state != BarState.Normal) SetState(state); }
     }
 
     /// <summary>Speed history - newest sample at the right edge, older ones scroll off to the left.</summary>
@@ -353,32 +367,45 @@ namespace Rc
         protected override void Dispose(bool disposing) { if (disposing) bold.Dispose(); base.Dispose(disposing); }
     }
 
-    public class FlatButton : Button
+    /// <summary>The native Windows push button (rounded on Windows 11, dark in dark mode).</summary>
+    public class NativeButton : Button
     {
-        public FlatButton(string text)
+        public NativeButton(string text)
         {
             Text = text;
-            FlatStyle = FlatStyle.Flat;
-            FlatAppearance.BorderColor = Theme.ButtonBorder;
-            BackColor = Theme.Button;
-            ForeColor = Theme.Text;
-            Cursor = Cursors.Hand;
+            FlatStyle = FlatStyle.System;
+            UseVisualStyleBackColor = true;
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            Padding = new Padding(12, 3, 12, 3);
+            Padding = new Padding(10, 0, 10, 0);
             Margin = new Padding(8, 0, 0, 0);
-            MinimumSize = new Size(90, 32);
-            UseVisualStyleBackColor = false;
+            MinimumSize = new Size(96, 30);
+            Theme.DarkControl(this);
         }
-        public void Primary(Color accent)
+    }
+
+    /// <summary>Native command link (big option button with a note), as in Windows' own Replace/Skip dialog.</summary>
+    public class CommandLink : Button
+    {
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, string l);
+        readonly string note;
+        public CommandLink(string text, string note)
         {
-            BackColor = accent; ForeColor = Theme.OnAccent;
-            FlatAppearance.BorderColor = accent;
+            Text = text;
+            this.note = note;
+            FlatStyle = FlatStyle.System;
+            UseVisualStyleBackColor = true;
+            Theme.DarkControl(this);
         }
-        public void Normal()
+        protected override CreateParams CreateParams
         {
-            BackColor = Theme.Button; ForeColor = Theme.Text;
-            FlatAppearance.BorderColor = Theme.ButtonBorder;
+            get { var cp = base.CreateParams; cp.Style |= 0x0000000E; return cp; }   // BS_COMMANDLINK
+        }
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            SendMessage(Handle, 0x1609, IntPtr.Zero, note);                       // BCM_SETNOTE
         }
     }
 

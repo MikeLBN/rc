@@ -224,7 +224,7 @@ namespace Rc
   Backup options:  -mx 0..9  (compression, default 5)   -notest   -zip
   Link options:    -type auto|symlink|hard|junction  (asks when not given)
 
-  rc.exe -register     add ""RoboCopy here / RoboMove here"" to the right-drag menu
+  rc.exe -register     add ""RC Copy / RC Move"" to the right-drag menu
   rc.exe -unregister   remove it again
 
   Send To example - shortcut target:   ""C:\Tools\rc\rc.exe"" -copy ""\\server\movies\""

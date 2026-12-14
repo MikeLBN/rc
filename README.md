@@ -1,8 +1,8 @@
 # rc
 
-`rc.exe` copies, moves, backs up and links files with a fast progress window - robocopy, 7-Zip and mklink underneath. `rc-shell.dll` adds **RoboCopy here** / **RoboMove here** to Explorer's right-drag menu.
+`rc.exe` copies, moves, backs up and links files with a fast progress window - robocopy, 7-Zip and mklink underneath. `rc-shell.dll` adds **RC Copy** / **RC Move** to Explorer's right-drag menu.
 
-Native Windows only: C# on .NET Framework 4.8 (built into Windows 10/11), compiled with Windows' own compiler; the shell handler is a small C++ DLL. No console window, nothing to install except 7-Zip for backups.
+Native Windows only: C# on .NET Framework 4.8 (built into Windows 10/11), compiled with Windows' own compiler; the shell handler is a small C++ DLL. The window uses the standard Windows controls (rounded Windows 11 buttons and progress bars, command links, Segoe UI Variable) and follows light/dark mode. No console window, nothing to install except 7-Zip for backups.
 
 ## Get it
 
@@ -39,7 +39,7 @@ Create shortcuts in `shell:sendto` - Explorer adds the selected files at the end
 ### Right-drag menu
 
 ```
-rc.exe -register      adds "RoboCopy here" / "RoboMove here" (current user, no admin)
+rc.exe -register      adds "RC Copy" / "RC Move" (current user, no admin)
 rc.exe -unregister    removes them
 ```
 

@@ -82,7 +82,7 @@ namespace Rc
     public static class ShellRegistration
     {
         public const string Clsid = "{487C69CC-7126-45CA-B540-D7145AEB9607}";
-        const string Name = "rc - RoboCopy here";
+        const string Name = "rc - RC Copy / RC Move";
         static readonly string[] Targets = { "Directory", "Drive" };   // same places as 7-Zip uses
 
         public static string DllPath { get { return Path.Combine(AppPaths.ExeDir, "rc-shell.dll"); } }
@@ -109,7 +109,7 @@ namespace Rc
                     k.SetValue(Clsid, Name);
                 Native.SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);   // SHCNE_ASSOCCHANGED
                 if (showMessage)
-                    MessageBox.Show("Right-drag files onto a folder: the menu now has\r\n\r\n    RoboCopy here\r\n    RoboMove here\r\n\r\n" +
+                    MessageBox.Show("Right-drag files onto a folder: the menu now has\r\n\r\n    RC Copy\r\n    RC Move\r\n\r\n" +
                                     "It uses rc.exe from:\r\n" + AppPaths.ExeDir + "\r\n\r\nIf you move rc.exe and rc-shell.dll, run  rc.exe -register  again.",
                                     "rc - right-drag menu added", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return true;

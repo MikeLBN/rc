@@ -1,4 +1,4 @@
-// rc-shell.dll - Explorer right-drag handler: adds "RoboCopy here" and "RoboMove here".
+// rc-shell.dll - Explorer right-drag handler: adds "RC Copy" and "RC Move".
 //
 // Deliberately tiny: it only reads the dropped items and the target folder, writes them to a
 // list file and starts rc.exe (which must sit next to this DLL). All work happens in rc.exe,
@@ -100,8 +100,8 @@ public:
     STDMETHODIMP QueryContextMenu(HMENU menu, UINT index, UINT idFirst, UINT idLast, UINT flags) override
     {
         if ((flags & CMF_DEFAULTONLY) || idFirst + 1 > idLast) return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, 0);
-        InsertMenuW(menu, index, MF_BYPOSITION | MF_STRING, idFirst + 0, L"RoboCopy here");
-        InsertMenuW(menu, index + 1, MF_BYPOSITION | MF_STRING, idFirst + 1, L"RoboMove here");
+        InsertMenuW(menu, index, MF_BYPOSITION | MF_STRING, idFirst + 0, L"RC Copy");
+        InsertMenuW(menu, index + 1, MF_BYPOSITION | MF_STRING, idFirst + 1, L"RC Move");
         return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, 2);
     }
 
@@ -117,7 +117,7 @@ public:
     {
         if (id > 1 || !name || cch == 0) return E_INVALIDARG;
         const wchar_t* text = nullptr;
-        if (type == GCS_HELPTEXTW) text = id == 0 ? L"Copy with robocopy (rc.exe)" : L"Move with robocopy (rc.exe)";
+        if (type == GCS_HELPTEXTW) text = id == 0 ? L"Copy here with rc.exe (robocopy)" : L"Move here with rc.exe (robocopy)";
         else if (type == GCS_VERBW) text = id == 0 ? L"rccopy" : L"rcmove";
         if (!text) return E_NOTIMPL;
         lstrcpynW((LPWSTR)name, text, (int)cch);
