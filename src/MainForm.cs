@@ -86,7 +86,7 @@ namespace Rc
             speedLbl = new Label { Dock = DockStyle.Right, AutoSize = true, Font = Theme.Semi(9.75f), TextAlign = ContentAlignment.MiddleRight, Padding = new Padding(12, 4, 0, 0), UseMnemonic = false };
             statusLbl = new LineLabel(Theme.UI(9.75f), Theme.Muted, 24) { Dock = DockStyle.Fill };
             statusRow.Controls.Add(statusLbl); statusRow.Controls.Add(speedLbl);
-            bar = new FlatBar { Dock = DockStyle.Top, Height = 8 };
+            bar = new FlatBar { Dock = DockStyle.Top, Height = 10 };
             graph = new SpeedGraph { Dock = DockStyle.Top, Height = 64 };
             var phaseRow = new Panel { Dock = DockStyle.Top, Height = 40, BackColor = Theme.Card };
             pctLbl = new Label { Dock = DockStyle.Right, Width = 110, Font = Theme.Light(19.5f), TextAlign = ContentAlignment.MiddleRight, Text = "0%", UseMnemonic = false };
@@ -98,7 +98,7 @@ namespace Rc
             // current item card
             fileCard = new Card { Dock = DockStyle.Fill, Visible = false };
             fileNameLbl = new LineLabel(Theme.Semi(9.75f), Theme.Text, 22);
-            fileBar = new FlatBar { Dock = DockStyle.Top, Height = 6 };
+            fileBar = new FlatBar { Dock = DockStyle.Top, Height = 5 };
             fileInfoLbl = new LineLabel(Theme.UI(8.25f), Theme.Muted, 20);
             AddStack(fileCard, fileNameLbl, Spacer(8), fileBar, Spacer(6), fileInfoLbl);
             root.Controls.Add(fileCard, 0, 2);
@@ -218,6 +218,7 @@ namespace Rc
         {
             var accent = Theme.Accent(j.Mode);
             Icon = Theme.MakeIcon(j.Mode);
+            bar.SetColor(accent); fileBar.SetColor(accent);
             graph.Accent = accent;
             speedLbl.ForeColor = accent;
             string verb = j.Mode == JobMode.Copy ? "Copying" : j.Mode == JobMode.Move ? "Moving" : j.Mode == JobMode.Backup ? "Backing up" : "Creating links";

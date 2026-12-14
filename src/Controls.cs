@@ -208,34 +208,38 @@ namespace Rc
 
     public enum BarState { Normal = 1, Error = 2, Paused = 3 }
 
-    /// <summary>The native Windows progress bar (Windows 11: thin, rounded, accent colour; red on error, yellow when paused).</summary>
-    public class FlatBar : ProgressBar
+    /// <summary>Rounded progress bar in the mode's colour (red on error, yellow when paused).</summary>
+    public class FlatBar : Control
     {
-        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+        double value;
+        Color barColor = Theme.Accent(JobMode.Copy);
         BarState state = BarState.Normal;
         public FlatBar()
         {
-            Minimum = 0; Maximum = 1000;
-            Style = ProgressBarStyle.Continuous;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+            BackColor = Theme.Card;
         }
-        public new double Value
+        public double Value
         {
-            get { return base.Value / 10.0; }
-            set
-            {
-                int v = (int)Math.Round(Math.Max(0, Math.Min(100, value)) * 10);
-                if (v == base.Value) return;
-                // the native bar animates slowly towards a new value; stepping past it and back makes it jump straight there
-                if (v < Maximum) { base.Value = v + 1; base.Value = v; }
-                else { base.Value = v; base.Value = v - 1; base.Value = v; }
-            }
+            get { return value; }
+            set { double v = Math.Max(0, Math.Min(100, value)); if (Math.Abs(v - this.value) > 0.01) { this.value = v; Invalidate(); } }
         }
-        public void SetState(BarState s)
+        public void SetColor(Color c) { barColor = c; Invalidate(); }
+        public void SetState(BarState s) { state = s; Invalidate(); }
+        protected override void OnPaint(PaintEventArgs e)
         {
-            state = s;
-            if (IsHandleCreated) SendMessage(Handle, 0x410, (IntPtr)(int)s, IntPtr.Zero);     // PBM_SETSTATE
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(BackColor);
+            float rad = Height / 2f;
+            using (var track = Theme.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), rad))
+            using (var b = new SolidBrush(Theme.Track)) g.FillPath(b, track);
+            float w = (float)((Width - 1) * value / 100.0);
+            Color c = state == BarState.Error ? Theme.Red : state == BarState.Paused ? Theme.Amber : barColor;
+            if (w > 0.5f)
+                using (var bar = Theme.Rounded(new RectangleF(0, 0, Math.Max(w, Height), Height - 1), rad))
+                using (var b = new SolidBrush(c)) g.FillPath(b, bar);
         }
-        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); if (state != BarState.Normal) SetState(state); }
     }
 
     /// <summary>Speed history - newest sample at the right edge, older ones scroll off to the left.</summary>
