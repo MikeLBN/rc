@@ -239,7 +239,7 @@ namespace Rc
 
   rc.exe -copy   <folder> <files/folders...>    copy into <folder> (folders as subfolders)
   rc.exe -move   <folder> <files/folders...>    move (source deleted only after a successful copy)
-  rc.exe -backup <folder> <files/folders...>    7-Zip each item to <folder>\Name_yyyy-MM-dd.7z
+  rc.exe -backup <folder> <files/folders...>    7-Zip them all into ONE archive <folder>\Name_yyyy-MM-dd.7z
   rc.exe -link   <folder> <files/folders...>    create links in <folder>
 
   <folder>  a path like ""D:\Target"", ""\\server\share\"" or ""//server/share/"",

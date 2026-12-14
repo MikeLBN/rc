@@ -72,7 +72,7 @@ namespace Rc
             mCopy = Row("RC Copy", "Copy the dragged items into the folder", MenuSettings.Get("MenuCopy"));
             mMove = Row("RC Move", "Move them there (the originals are removed after copying)", MenuSettings.Get("MenuMove"));
             mLink = Row("RC Link", "Create links to them in the folder", MenuSettings.Get("MenuLink"));
-            mBackup = Row("RC Backup", "7-Zip each of them into the folder", MenuSettings.Get("MenuBackup"));
+            mBackup = Row("RC Backup", "7-Zip them all into one archive in the folder", MenuSettings.Get("MenuBackup"));
             mSub = Row("Group in a submenu", "rc  >  Copy here, Move here, Link here, Back up here", MenuSettings.Get("MenuSubmenu"));
             if (!ShellRegistration.IsRegistered)
                 list.Controls.Add(new Label { Text = "The right-drag menu isn't installed - run install.cmd or  rc.exe -register.", ForeColor = Theme.Amber, AutoSize = true, Margin = new Padding(4, 2, 0, 0), UseMnemonic = false });

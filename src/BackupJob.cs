@@ -1,4 +1,5 @@
-// rc.exe - 7-Zip backup: each selected item -> <destination>\Name_yyyy-MM-dd.7z, then tested.
+// rc.exe - 7-Zip backup: all selected items -> ONE archive <destination>\Name_yyyy-MM-dd.7z, then tested.
+// Name = the item's name for a single item, otherwise the name of the folder they are in.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -68,85 +69,87 @@ namespace Rc
 
             // ---- measure
             S.Phase = "Measuring...";
-            var items = new List<Item>();
+            var sources = new List<string>();
             foreach (var raw in Spec.Paths)
             {
                 if (S.Cancel) break;
                 bool isDir = Directory.Exists(raw);
                 if (!isDir && !File.Exists(raw)) { S.Add(LogKind.Warn, "Not found, skipped: " + raw); continue; }
                 string src = Path.GetFullPath(raw);
-                string name = isDir ? Path.GetFileName(src.TrimEnd('\\')) : Path.GetFileNameWithoutExtension(src);
-                if (name.Length == 0) name = "Drive_" + src.Substring(0, 1);
                 S.Status = "Measuring " + src;
                 long size = SizeOf(src);
-                items.Add(new Item { Src = src, Name = name, Size = size });
+                sources.Add(src);
                 totalSize += size;
                 S.Add(LogKind.Info, src + Util.Dot + Util.Size(size));
             }
             bool cancelled = S.Cancel;
-            if (!cancelled && items.Count == 0) throw new Exception("None of the selected items exist.");
-            count = items.Count;
+            if (!cancelled && sources.Count == 0) throw new Exception("None of the selected items exist.");
+            count = 1; idx = 1;
 
+            var it = new Item { Src = sources.Count > 0 ? sources[0] : "", Name = ArchiveBaseName(sources), Size = totalSize };
             double wC = Spec.Test ? 0.75 : 1.0, wT = 1.0 - wC;      // share of the bar: compress vs test
             const string common = "-bsp1 -bso0 -bse2 -sccUTF-8 -bb0 -y";
             var date = DateTime.Now;
-            int ok = 0, warn = 0, fail = 0;
+            bool ok = false, warn = false, fail = false;
+            string listFile = null;
             S.Running = true;
             Clock.Start();
 
-            foreach (var it in items)
+            if (!cancelled)
             {
-                if (S.Cancel) { cancelled = true; break; }
-                idx++;
                 string d = date.ToString("yyyy-MM-dd"), tm = date.ToString("HHmm"), ext = Spec.ArchiveType == "zip" ? "zip" : "7z";
                 string archive = Spec.TimeInName ? Path.Combine(dir, string.Format("{0}_{1}_{2}.{3}", it.Name, d, tm, ext))
                                                  : Path.Combine(dir, string.Format("{0}_{1}.{2}", it.Name, d, ext));
                 if (File.Exists(archive)) archive = Path.Combine(dir, string.Format("{0}_{1}_{2}.{3}", it.Name, d, tm, ext));
                 for (int k = 2; File.Exists(archive); k++) archive = Path.Combine(dir, string.Format("{0}_{1}_{2}_{3}.{4}", it.Name, d, tm, k, ext));
                 string leaf = Path.GetFileName(archive);
-                S.FileName = it.Name + "  →  " + leaf;
+                S.FileName = (sources.Count == 1 ? Util.Leaf(sources[0]) : sources.Count + " items") + "  →  " + leaf;
                 S.FilePct = 0;
-                S.FileInfo = it.Src;
+                S.FileInfo = sources.Count == 1 ? sources[0] : Util.Parent(sources[0]);
 
-                double t0 = Clock.Elapsed.TotalSeconds;
-                string source = it.Src.EndsWith("\\") ? it.Src + "*" : it.Src;
-                int code = Run7z(string.Format("a -t{0} -mx={1} -mmt=on -ssw {2} -- {3} {4}", ext, Spec.Compression, common, Q(archive), Q(source)),
+                // every selected item goes into the same archive, each under its own name
+                listFile = Path.Combine(Path.GetTempPath(), "rc-7z-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".txt");
+                var lines = new List<string>();
+                foreach (var src in sources) lines.Add(src.EndsWith("\\") ? src + "*" : src);
+                File.WriteAllLines(listFile, lines, new UTF8Encoding(false));
+
+                int code = Run7z(string.Format("a -t{0} -mx={1} -mmt=on -ssw -scsUTF-8 {2} -- {3} @{4}", ext, Spec.Compression, common, Q(archive), Q(listFile)),
                                  "Compressing", it, 0, wC);
                 if (S.Cancel)
                 {
                     cancelled = true;
                     TryDelete(archive);
                     S.Add(LogKind.Warn, leaf + " - cancelled, unfinished archive removed");
-                    break;
                 }
-                if (code >= 2)
+                else if (code >= 2)
                 {
                     TryDelete(archive);
-                    S.Add(LogKind.Err, string.Format("{0} - 7-Zip failed (code {1}), unfinished archive removed", it.Name, code));
-                    fail++;
-                    doneUnits += it.Size;
-                    continue;
+                    S.Add(LogKind.Err, string.Format("{0} - 7-Zip failed (code {1}), unfinished archive removed", leaf, code));
+                    fail = true;
                 }
-
-                bool tested = false, testOk = true;
-                if (Spec.Test)
+                else
                 {
-                    S.FilePct = 0;
-                    int tcode = Run7z(string.Format("t {0} -- {1}", common, Q(archive)), "Testing", it, wC, wT);
-                    if (S.Cancel) { cancelled = true; S.Add(LogKind.Warn, leaf + " - created, but testing was cancelled"); break; }
-                    tested = true;
-                    testOk = tcode == 0;
+                    bool tested = false, testOk = true;
+                    if (Spec.Test)
+                    {
+                        S.FilePct = 0;
+                        int tcode = Run7z(string.Format("t {0} -- {1}", common, Q(archive)), "Testing", it, wC, wT);
+                        if (S.Cancel) { cancelled = true; S.Add(LogKind.Warn, leaf + " - created, but testing was cancelled"); }
+                        else { tested = true; testOk = tcode == 0; }
+                    }
+                    if (!cancelled)
+                    {
+                        doneUnits = totalSize;
+                        long arcSize = 0;
+                        try { arcSize = new FileInfo(archive).Length; } catch { }
+                        string ratio = totalSize > 0 ? string.Format("{0:N0}%", arcSize * 100.0 / totalSize) : "-";
+                        string info = string.Format("{0}{1}{2} item(s), {3} -> {4} ({5})", leaf, Util.Dot, sources.Count, Util.Size(totalSize), Util.Size(arcSize), ratio);
+                        if (!testOk) { fail = true; S.Add(LogKind.Err, info + " - TEST FAILED, the archive is damaged"); }
+                        else if (code == 1) { warn = true; S.Add(LogKind.Warn, info + " - some files could not be read (in use?)"); }
+                        else { ok = true; S.Add(LogKind.Ok, info + (tested ? " - tested OK" : "")); }
+                    }
                 }
-                doneUnits += it.Size;
-
-                long arcSize = 0;
-                try { arcSize = new FileInfo(archive).Length; } catch { }
-                string ratio = it.Size > 0 ? string.Format("{0:N0}%", arcSize * 100.0 / it.Size) : "-";
-                string info = string.Format("{0}{1}{2} -> {3} ({4}){1}{5}", leaf, Util.Dot, Util.Size(it.Size), Util.Size(arcSize), ratio,
-                                            Util.Clock(Clock.Elapsed.TotalSeconds - t0));
-                if (!testOk) { fail++; S.Add(LogKind.Err, info + " - TEST FAILED, the archive is damaged"); }
-                else if (code == 1) { warn++; S.Add(LogKind.Warn, info + " - some files could not be read (in use?)"); }
-                else { ok++; S.Add(LogKind.Ok, info + (tested ? " - tested OK" : "")); }
+                TryDelete(listFile);
             }
             Clock.Stop();
             S.Running = false;
@@ -154,14 +157,33 @@ namespace Rc
             double secs = ActiveSeconds;
             if (secs > 0 && doneUnits > 0) S.AvgText = "average " + Util.Size(doneUnits / secs) + "/s";
             S.Status = "";
-            if (cancelled) S.Finish("cancelled", string.Format("Cancelled - {0} of {1} backup(s) finished.", ok + warn, count));
-            else if (fail > 0) S.Finish("error", string.Format("{0} of {1} backup(s) failed - see the list above.", fail, count));
-            else if (warn > 0) S.Finish("warn", "Done, but some files could not be read (they were probably open in another program).");
-            else
+            if (cancelled) S.Finish("cancelled", "Cancelled - no backup was made.");
+            else if (fail) S.Finish("error", "The backup failed - see the list above.");
+            else if (warn) S.Finish("warn", "Done, but some files could not be read (they were probably open in another program).");
+            else if (ok)
             {
                 S.Pct = 100;
-                S.Finish("ok", string.Format("Done - {0} backup(s) created{1} in {2}.", ok, Spec.Test ? " and tested" : "", Util.Clock(secs)));
+                S.Finish("ok", string.Format("Done - {0} item(s) backed up into one archive{1} in {2}.", sources.Count, Spec.Test ? ", tested," : "", Util.Clock(secs)));
             }
+        }
+
+        /// <summary>One item: its own name. Several: the name of the folder they're in (or "Backup" if that's a drive root / they differ).</summary>
+        public static string ArchiveBaseName(List<string> sources)
+        {
+            if (sources.Count == 0) return "Backup";
+            if (sources.Count == 1)
+            {
+                string src = sources[0];
+                bool isDir = Directory.Exists(src);
+                string name = isDir ? Path.GetFileName(src.TrimEnd('\\')) : Path.GetFileNameWithoutExtension(src);
+                return name.Length == 0 ? "Drive_" + src.Substring(0, 1) : name;
+            }
+            string parent = Util.Parent(sources[0]);
+            foreach (var s in sources)
+                if (!string.Equals(Util.Parent(s), parent, StringComparison.OrdinalIgnoreCase)) { parent = null; break; }
+            string n = parent == null ? "" : Util.Leaf(parent);
+            if (parent != null && parent.Length == 2 && parent[1] == ':') n = "Drive_" + parent.Substring(0, 1);
+            return n.Length == 0 ? "Backup" : n;
         }
 
         static void TryDelete(string f) { try { if (File.Exists(f)) File.Delete(f); } catch { } }

@@ -30,7 +30,7 @@ No admin rights needed - everything is per user.
 ```
 rc.exe -copy   <folder> <files/folders...>    copy into <folder> (folders as subfolders)
 rc.exe -move   <folder> <files/folders...>    move (source deleted only after a successful copy)
-rc.exe -backup <folder> <files/folders...>    7-Zip each item to <folder>\Name_yyyy-MM-dd.7z, then test it
+rc.exe -backup <folder> <files/folders...>    7-Zip them all into ONE archive <folder>\Name_yyyy-MM-dd.7z, then test it
 rc.exe -link   <folder> <files/folders...>    create links in <folder>
 ```
 
@@ -63,7 +63,7 @@ Right-drag files or folders onto a folder:
 | **RC Copy** | copies them there |
 | **RC Move** | moves them there |
 | **RC Link** | creates links to them there (link type from Settings) |
-| **RC Backup** | 7-Zips each of them into that folder as `Name_yyyy-MM-dd.7z` (options from Settings) |
+| **RC Backup** | 7-Zips them all into one archive in that folder: `Name_yyyy-MM-dd.7z`, named after the item (one item) or the folder they came from (several) - options from Settings |
 
 `install.cmd` sets it up; by hand: `rc.exe -register` (`-quiet`: no message) and `rc.exe -unregister`. `rc-shell.dll` must stay next to `rc.exe`; run `-register` again if you move them. Explorer keeps the DLL loaded until it restarts.
 

@@ -113,12 +113,16 @@ namespace Rc
             set { if (on == value) return; on = value; Invalidate(); var h = CheckedChanged; if (h != null) h(this, EventArgs.Empty); }
         }
 
+        // Windows 11 toggle: 40 x 20 track, 12 px knob (14 on hover), scaled with the display - not with the font
+        float K { get { using (var g = CreateGraphics()) return g.DpiX / 96f; } }
+        const float TrackW = 40, TrackH = 20, Gap = 12;
+
         public override Size GetPreferredSize(Size proposed)
         {
-            int h = (int)Math.Round(Font.Height * 1.45);
-            int sw = h * 2 + 2;
-            int w = ShowLabel && Text.Length > 0 ? sw + Font.Height / 2 + TextRenderer.MeasureText(Text, Font).Width + 4 : sw + 2;
-            return new Size(w, h + 4);
+            float k = K;
+            int w = (int)Math.Ceiling(TrackW * k) + 2;
+            if (ShowLabel && Text.Length > 0) w += (int)(Gap * k) + TextRenderer.MeasureText(Text, Font).Width + 2;
+            return new Size(w, Math.Max((int)Math.Ceiling(TrackH * k) + 4, Font.Height + 4));
         }
         protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); if (AutoSize) Size = GetPreferredSize(Size.Empty); }
         protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); if (AutoSize) Size = GetPreferredSize(Size.Empty); }
@@ -134,29 +138,31 @@ namespace Rc
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             g.Clear(BackColor);
-            float h = (float)Math.Round(Font.Height * 1.45);
-            if (!ShowLabel) h = Math.Min(h, (Width - 2) / 2f);
-            h = Math.Min(h, Height - 2);
-            float w = h * 2f, y = (Height - h) / 2f;
-            var track = new RectangleF(1, y, w - 2, h - 1);
+            float k = g.DpiX / 96f;
+            float w = TrackW * k, h = TrackH * k, y = (float)Math.Round((Height - h) / 2f);
+            var track = new RectangleF(1, y, w, h);
+            float knob = (hover && Enabled ? 14 : 12) * k;
+            float ky = y + (h - knob) / 2f;
             if (on)
             {
-                Fluent.FillRound(g, Enabled ? (hover ? Fluent.Hover(Accent) : Accent) : Fluent.Disabled, track, h / 2);
-                float d = h * 0.56f;
-                using (var b = new SolidBrush(Theme.OnAccent)) g.FillEllipse(b, track.Right - d - (h - d) / 2, y + (h - 1 - d) / 2, d, d);
+                Fluent.FillRound(g, Enabled ? (hover ? Fluent.Hover(Accent) : Accent) : Fluent.Disabled, track, h / 2f);
+                using (var b = new SolidBrush(Theme.OnAccent)) g.FillEllipse(b, track.Right - 4 * k - knob + (hover ? k : 0), ky, knob, knob);
             }
             else
             {
-                Fluent.FillRound(g, hover ? Fluent.FillHover : Fluent.Fill, track, h / 2);
-                Fluent.DrawRound(g, Enabled ? Fluent.StrokeStrong : Fluent.Disabled, track, h / 2, 1f);
-                float d = h * 0.48f;
-                using (var b = new SolidBrush(Enabled ? Theme.Muted : Fluent.Disabled)) g.FillEllipse(b, track.X + (h - d) / 2, y + (h - 1 - d) / 2, d, d);
+                Fluent.FillRound(g, hover ? Fluent.FillHover : Fluent.Fill, track, h / 2f);
+                Fluent.DrawRound(g, Enabled ? Fluent.StrokeStrong : Fluent.Disabled, track, h / 2f, k);
+                using (var b = new SolidBrush(Enabled ? Theme.Muted : Fluent.Disabled)) g.FillEllipse(b, track.X + 4 * k - (hover ? k : 0), ky, knob, knob);
             }
-            if (Focused && ShowFocusCues) Fluent.DrawRound(g, Theme.Text, new RectangleF(0, y - 1, w, h + 1), h / 2 + 1, 1.2f);
+            if (Focused && ShowFocusCues) Fluent.DrawRound(g, Theme.Text, new RectangleF(track.X - 2 * k + 1, y - 2 * k, w + 4 * k - 2, h + 4 * k), h / 2f + 2 * k, 1.5f * k);
             if (ShowLabel && Text.Length > 0)
-                TextRenderer.DrawText(g, Text, Font, new Rectangle((int)(w + Font.Height / 2), 0, Width - (int)w, Height), Enabled ? Theme.Text : Fluent.Disabled,
+            {
+                int x = (int)(1 + w + Gap * k);
+                TextRenderer.DrawText(g, Text, Font, new Rectangle(x, 0, Width - x, Height), Enabled ? Theme.Text : Fluent.Disabled,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            }
         }
     }
 

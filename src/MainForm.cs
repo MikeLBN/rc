@@ -69,7 +69,7 @@ namespace Rc
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 194));   // card: 12+40+6+64+8+10+6+24+12 + 10 margin
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));     // current item card (98 when shown): 12+22+8+5+6+20+12 + 10 margin
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // toggles - as tall as they need
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
 
             // header
@@ -110,7 +110,7 @@ namespace Rc
             root.Controls.Add(logCard, 0, 3);
 
             // toggles
-            var toggles = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(0, 8, 0, 0), Margin = new Padding(0), BackColor = Theme.Back };
+            var toggles = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(0, 8, 0, 4), Margin = new Padding(0), BackColor = Theme.Back };
             closeOnDoneBox = new ToggleSwitch("Close when done", Settings.GetBool("CloseOnDone", false)) { AutoSize = true, Margin = new Padding(2, 0, 26, 0), ForeColor = Theme.Text };
             onTopBox = new ToggleSwitch("Keep on top", Settings.GetBool("OnTop", false)) { AutoSize = true, Margin = new Padding(0), ForeColor = Theme.Text };
             toggles.Controls.Add(closeOnDoneBox); toggles.Controls.Add(onTopBox);

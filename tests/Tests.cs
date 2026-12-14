@@ -116,6 +116,8 @@ static class Tests
         Check(BackupJob.ParseProgress("  45% 12 + folder\\file.txt", out pct, out file) && pct == 45 && file == "folder\\file.txt", "7-zip: progress with file");
         Check(BackupJob.ParseProgress("  3%", out pct, out file) && pct == 3 && file == null, "7-zip: progress only");
         Check(!BackupJob.ParseProgress("Everything is Ok", out pct, out file), "7-zip: other text");
+        Eq("Stuff", BackupJob.ArchiveBaseName(new System.Collections.Generic.List<string> { @"D:\Stuff\a.txt", @"D:\Stuff\Folder" }), "backup name: several items -> their folder");
+        Eq("Backup", BackupJob.ArchiveBaseName(new System.Collections.Generic.List<string> { @"D:\One\a.txt", @"D:\Two\b" }), "backup name: different folders -> Backup");
 
         Eq("a|b\"c.mkv", Util.Leaf("D:\\x\\a|b\"c.mkv"), "leaf: odd characters do not throw");
         Eq("D:\\x", Util.Parent("D:\\x\\a|b.mkv"), "parent: text only");
@@ -202,6 +204,22 @@ static class Tests
             var zs = Spec(JobMode.Backup, bdir, src); zs.ArchiveType = "zip"; zs.TimeInName = true; zs.Compression = 1;
             st = RunJob(zs, null);
             Check(st.Result == "ok" && Directory.GetFiles(bdir, "Show_*_*.zip").Length == 1, "backup: zip with time in the name");
+            // several items -> ONE archive, named after their folder
+            string multi = Path.Combine(root, "multi", "Stuff");
+            Directory.CreateDirectory(Path.Combine(multi, "Folder A"));
+            File.WriteAllText(Path.Combine(multi, "Folder A", "x.txt"), "x");
+            File.WriteAllText(Path.Combine(multi, "one.txt"), "1");
+            File.WriteAllText(Path.Combine(multi, "two.txt"), "2");
+            string mdir = Path.Combine(root, "mbackups");
+            st = RunJob(Spec(JobMode.Backup, mdir, Path.Combine(multi, "Folder A"), Path.Combine(multi, "one.txt"), Path.Combine(multi, "two.txt")), null);
+            var arcs = Directory.Exists(mdir) ? Directory.GetFiles(mdir) : new string[0];
+            Check(st.Result == "ok" && arcs.Length == 1 && Path.GetFileName(arcs[0]).StartsWith("Stuff_"), "backup: several items -> one archive named after the folder");
+            if (arcs.Length == 1)
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo(BackupJob.Find7Zip(), "l -ba \"" + arcs[0] + "\"") { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
+                var lp = System.Diagnostics.Process.Start(psi); string listing = lp.StandardOutput.ReadToEnd(); lp.WaitForExit();
+                Check(listing.Contains("one.txt") && listing.Contains("two.txt") && listing.Contains("Folder A"), "backup: the one archive holds every item");
+            }
         }
         else Console.WriteLine("(backup tests skipped - 7-Zip not installed)");
 
