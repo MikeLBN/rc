@@ -45,17 +45,6 @@ rc.exe -unregister    removes them
 
 `rc-shell.dll` must stay next to `rc.exe`; run `-register` again if you move them. Explorer keeps the DLL loaded, so to replace or delete it, run `-unregister`, then sign out or restart Explorer.
 
-### Default copy handler (optional, Windhawk mod)
-
-`rc-copy-handler.wh.cpp` (in the zip and in `windhawk\`) is a [Windhawk](https://windhawk.net/) mod that makes Explorer's normal copy and move - paste, drag and drop - run in `rc.exe` instead of Explorer's copy dialog. Windhawk does the injecting into Explorer; turn the mod off and Explorer copies as before.
-
-1. In Windhawk: **Create a new mod**, replace the code with the file's contents, **Compile mod**, **Exit editing mode**.
-2. In the mod's **Settings**, set the path to `rc.exe`.
-
-Settings: *Copy with rc*, *Move with rc*, *Same-drive moves too* (off: Explorer keeps doing those instant renames), *Only when the destination is a network folder*.
-
-Explorer still handles everything rc doesn't: pasting into the same folder ("- Copy" duplicates), delete, rename, new items, zip folders, phones and other special locations.
-
 ## The window
 
 - Overall and per-file progress, speed graph, ETA, taskbar progress, log of every file
