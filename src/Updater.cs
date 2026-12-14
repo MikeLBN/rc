@@ -26,7 +26,9 @@ namespace Rc
             try { foreach (var f in Directory.GetFiles(AppPaths.ExeDir, "*.old-*")) { try { File.Delete(f); } catch { } } } catch { }
         }
 
-        public static void CheckAndUpdate(IWin32Window owner)
+        /// <summary>Checks GitHub for a newer build and installs it. After a successful update the new rc.exe is started with
+        /// <paramref name="reopenArgs"/> (so the window comes back, now on the new version) and this process exits.</summary>
+        public static void CheckAndUpdate(IWin32Window owner, string reopenArgs)
         {
             string tag, url;
             try
@@ -70,6 +72,7 @@ namespace Rc
             if (MessageBox.Show(owner, tag + " is available (you have " + CurrentVersion + ").\r\n\r\nDownload and install it now?",
                                 "rc - update", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
+            bool updated = false;
             string tmp = Path.Combine(Path.GetTempPath(), "rc-update-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
@@ -99,13 +102,12 @@ namespace Rc
 
                 bool registered = ShellRegistration.IsRegistered;
                 if (registered) ShellRegistration.Register(false);     // same place, refresh the registration
-                string msg = "rc was updated to " + tag + ".";
                 if (registered)
                 {
-                    msg += "\r\n\r\nExplorer still uses the old right-drag menu until it restarts.\r\nRestart Explorer now? (Open Explorer windows will close.)";
+                    string msg = "rc was updated to " + tag + ".\r\n\r\nExplorer still uses the old right-drag menu until it restarts.\r\nRestart Explorer now? (Open Explorer windows will close.)";
                     if (MessageBox.Show(owner, msg, "rc - update", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes) RestartExplorer();
                 }
-                else MessageBox.Show(owner, msg, "rc - update", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                updated = true;
             }
             catch (Exception ex)
             {
@@ -116,6 +118,22 @@ namespace Rc
             {
                 try { Directory.Delete(tmp, true); } catch { }
             }
+            if (updated) Reopen(Path.Combine(AppPaths.ExeDir, "rc.exe"), reopenArgs);
+        }
+
+        /// <summary>Starts the freshly installed rc.exe and ends this (old) one.</summary>
+        static void Reopen(string exe, string args)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(exe, args ?? "") { UseShellExecute = false, WorkingDirectory = AppPaths.ExeDir });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("rc was updated, but the new version could not be started:\r\n\r\n" + ex.Message, "rc - update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            Environment.Exit(0);
         }
 
         /// <summary>Stops Explorer and starts it again (Windows usually restarts it by itself; only start it if it didn't).</summary>

@@ -28,7 +28,7 @@ namespace Rc
                 case "help": Application.Run(new HelpForm(null)); return 0;
                 case "register": return ShellRegistration.Register(!parsed.Quiet) ? 0 : 1;
                 case "unregister": return ShellRegistration.Unregister(!parsed.Quiet) ? 0 : 1;
-                case "update": Updater.CheckAndUpdate(null); return 0;
+                case "update": Updater.CheckAndUpdate(null, "-help"); return 0;
                 case "settings": using (var f = new SettingsForm()) f.ShowDialog(); return 0;
             }
 

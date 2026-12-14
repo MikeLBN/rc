@@ -274,7 +274,7 @@ namespace Rc
             footer.Controls.Add(version, 1, 0);
             footer.Controls.Add(right, 2, 0);
             settings.Click += (s, e) => { using (var f = new SettingsForm()) f.ShowDialog(this); };
-            update.Click += (s, e) => Updater.CheckAndUpdate(this);
+            update.Click += (s, e) => Updater.CheckAndUpdate(this, "-help");
             Controls.Add(footer);
             close.Click += (s, e) => Close();
             copy.Click += (s, e) => { try { Clipboard.SetText(text.Text); } catch { } };

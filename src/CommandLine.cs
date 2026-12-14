@@ -251,7 +251,7 @@ namespace Rc
   Link options:    -type ask|auto|symlink|hard|junction
   Defaults for these come from the Settings window; options given here override them.
 
-  rc.exe -register     add ""RC Copy / RC Move"" to the right-drag menu  (-quiet: no message)
+  rc.exe -register     add RC Copy/Move/Link/Backup to the right-drag menu  (-quiet: no message)
   rc.exe -unregister   remove it again
   rc.exe -update       download and install the newest release from GitHub
   rc.exe -settings     right-drag menu, backup, link and window settings
