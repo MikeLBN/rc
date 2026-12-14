@@ -1,0 +1,227 @@
+// Tests for rc.exe. Build:  csc /r:rc.exe tests\Tests.cs   Run: Tests.exe  (exit code 0 = all passed)
+// Parser tests run anywhere; the job tests run real robocopy / 7-Zip / mklink and need Windows.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Rc;
+
+static class Tests
+{
+    static int passed, failed;
+
+    static void Check(bool cond, string name)
+    {
+        if (cond) { passed++; Console.WriteLine("PASS  " + name); }
+        else { failed++; Console.WriteLine("FAIL  " + name); }
+    }
+
+    static void Eq(object expected, object actual, string name)
+    {
+        bool ok = Equals(expected, actual);
+        if (ok) { passed++; Console.WriteLine("PASS  " + name); }
+        else { failed++; Console.WriteLine("FAIL  " + name + "   expected [" + expected + "]  got [" + actual + "]"); }
+    }
+
+    static ParsedArgs P(string cmd) { return CommandLine.Parse(CommandLine.Tokenize(cmd)); }
+
+    static int Main()
+    {
+        CommandLineTests();
+        ParserTests();
+        if (Environment.OSVersion.Platform == PlatformID.Win32NT) JobTests();
+        else Console.WriteLine("(job tests skipped - not Windows)");
+        Console.WriteLine();
+        Console.WriteLine(failed == 0 ? "ALL PASSED (" + passed + ")" : failed + " FAILED, " + passed + " passed");
+        return failed == 0 ? 0 : 1;
+    }
+
+    static void CommandLineTests()
+    {
+        var t = CommandLine.Tokenize("\"C:\\Tools\\rc.exe\" -copy \"\\\\server\\movies\\\" \"D:\\My Films\\a.mkv\" D:\\b.mkv");
+        Eq(5, t.Count, "tokenize: count");
+        Eq("\\\\server\\movies\\", t[2], "tokenize: trailing backslash kept inside quotes");
+        Eq("D:\\My Films\\a.mkv", t[3], "tokenize: quoted path with space");
+
+        var r = P("-copy \"//server/movies/\" \"D:\\x.mkv\"");
+        Check(r.Error == null && r.Job != null, "parse: -copy ok");
+        Eq(JobMode.Copy, r.Job.Mode, "parse: mode copy");
+        Eq("\\\\server\\movies", r.Job.Destination, "parse: forward slashes + trailing slash normalised");
+        Eq("D:\\x.mkv", r.Job.Paths[0], "parse: path");
+
+        r = P("-move \"\\\\server\\series\\\" \"D:\\Show\\\" \"D:\\Show 2\"");
+        Eq(JobMode.Move, r.Job.Mode, "parse: mode move");
+        Eq("\\\\server\\series", r.Job.Destination, "parse: dest with trailing backslash");
+        Eq(2, r.Job.Paths.Count, "parse: two items");
+        Eq("D:\\Show", r.Job.Paths[0], "parse: folder trailing backslash trimmed");
+
+        r = P("-copy ? D:\\a"); Check(r.Job != null && r.Job.Pick, "parse: ? = pick");
+        r = P("-move -pick D:\\a"); Check(r.Job != null && r.Job.Pick, "parse: -pick");
+        r = P("-copy D:\\target"); Check(r.Error != null, "parse: no items -> error");
+        r = P("D:\\a D:\\b"); Eq("help", r.Command, "parse: no mode -> help");
+        r = P(""); Eq("help", r.Command, "parse: empty -> help");
+        r = P("-copy -mx 5 D:\\a"); Check(r.Error != null, "parse: missing destination -> error");
+        r = P("-register"); Eq("register", r.Command, "parse: -register");
+        r = P("-frobnicate"); Check(r.Error != null, "parse: unknown option -> error");
+
+        r = P("-backup \"%TEMP%\" -mx 9 -notest -zip D:\\a");
+        Check(r.Job != null && r.Job.Compression == 9 && !r.Job.Test && r.Job.ArchiveType == "zip", "parse: backup options");
+        Check(r.Job != null && !r.Job.Destination.Contains("%"), "parse: environment variables expanded");
+        r = P("-link D:\\links -type hard D:\\a"); Eq("hard", r.Job.LinkType, "parse: link type");
+        r = P("-link D:\\links -type weird D:\\a"); Check(r.Error != null, "parse: bad link type -> error");
+
+        Eq("C:\\", CommandLine.NormalizePath("C:"), "normalize: C: -> C:\\");
+        Eq("D:\\", CommandLine.NormalizePath("D:\\"), "normalize: root kept");
+        Eq("\\\\srv\\share", CommandLine.NormalizePath("//srv/share//"), "normalize: unc");
+
+        // @list file (UTF-16 with BOM, as written by rc-shell.dll)
+        string list = Path.Combine(Path.GetTempPath(), "rc-list-test-" + Guid.NewGuid().ToString("N") + ".txt");
+        File.WriteAllText(list, "D:\\a b\\one.mkv\r\nD:\\Zażółć\\two.mkv\r\n\r\n", Encoding.Unicode);
+        r = CommandLine.Parse(new List<string> { "-copy", "E:\\", "@" + list });
+        Check(r.Job != null && r.Job.Paths.Count == 2 && r.Job.Paths[1] == "D:\\Zażółć\\two.mkv", "parse: @list UTF-16 with Polish letters");
+        Check(r.TempFiles.Contains(list), "parse: rc-list file marked for deletion");
+        Eq("E:\\", r.Job.Destination, "parse: drive root destination");
+        File.Delete(list);
+
+        var j = new JobSpec { Mode = JobMode.Backup, Destination = "\\\\s\\b", Compression = 7, Test = false, ArchiveType = "zip", LinkType = "" };
+        j.Paths.Add("D:\\x=y"); j.Paths.Add("D:\\Zażółć");
+        var j2 = JobSpec.Deserialize(j.Serialize());
+        Check(j2.Mode == JobMode.Backup && j2.Destination == "\\\\s\\b" && j2.Compression == 7 && !j2.Test && j2.ArchiveType == "zip"
+              && j2.Paths.SequenceEqual(j.Paths), "queue: job round trip");
+        Eq("Back up 2 items to b", j.Label(), "queue: label");
+    }
+
+    static void ParserTests()
+    {
+        var m = RobocopyJob.RxFile.Match("\t    New File  \t\t   123456\tC:\\path\\file name.mkv");
+        Check(m.Success && m.Groups["cls"].Value.Trim() == "New File" && m.Groups["size"].Value == "123456" && m.Groups["name"].Value == "C:\\path\\file name.mkv", "robocopy: file line");
+        m = RobocopyJob.RxFile.Match("\t    Nowy plik \t\t      42\tD:\\a\\b.txt");
+        Check(m.Success && m.Groups["size"].Value == "42", "robocopy: localized file line");
+        m = RobocopyJob.RxFile.Match("\t*EXTRA File \t\t      42\tD:\\a\\b.txt");
+        Check(m.Success && m.Groups["cls"].Value.Trim().StartsWith("*"), "robocopy: extra file recognised");
+        Check(RobocopyJob.RxPct.IsMatch("  45.3%") && RobocopyJob.RxPct.IsMatch("100%") && RobocopyJob.RxPct.IsMatch(" 7,5%"), "robocopy: percent lines");
+        Check(!RobocopyJob.RxPct.IsMatch("  45 files"), "robocopy: non-percent line");
+        Check(RobocopyJob.RxError.IsMatch("2026/11/22 16:40:00 ERROR 5 (0x00000005) Copying File D:\\x"), "robocopy: error line");
+        Check(RobocopyJob.RxError.IsMatch("2026/11/22 16:40:00 BŁĄD 5 (0x00000005) Kopiowanie pliku D:\\x"), "robocopy: localized error line");
+        Check(!RobocopyJob.RxError.IsMatch("\t    New File  \t\t   123456\tC:\\x (0x1).mkv"), "robocopy: file line is not an error");
+
+        int pct; string file;
+        Check(BackupJob.ParseProgress("  45% 12 + folder\\file.txt", out pct, out file) && pct == 45 && file == "folder\\file.txt", "7-zip: progress with file");
+        Check(BackupJob.ParseProgress("  3%", out pct, out file) && pct == 3 && file == null, "7-zip: progress only");
+        Check(!BackupJob.ParseProgress("Everything is Ok", out pct, out file), "7-zip: other text");
+
+        Eq("a|b\"c.mkv", Util.Leaf("D:\\x\\a|b\"c.mkv"), "leaf: odd characters do not throw");
+        Eq("D:\\x", Util.Parent("D:\\x\\a|b.mkv"), "parent: text only");
+        Eq("2 min 05 s left", Util.Eta(125), "eta text");
+    }
+
+    // ------------------------------------------------------------------ real jobs (Windows)
+    static JobState RunJob(JobSpec spec, Func<List<Conflict>, ConflictChoice> conflicts)
+    {
+        var st = new JobState { AutoAsk = q => false, AutoConflicts = conflicts };
+        Job.Create(spec, st).Run();
+        LogEntry e;
+        while (st.Entries.TryDequeue(out e)) Console.WriteLine("        " + e.Kind + ": " + e.Text);
+        return st;
+    }
+
+    static JobSpec Spec(JobMode mode, string dest, params string[] paths)
+    {
+        var s = new JobSpec { Mode = mode, Destination = dest };
+        s.Paths.AddRange(paths);
+        return s;
+    }
+
+    static void JobTests()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "rc-tests-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        string src = Path.Combine(root, "src", "Show");
+        string dst = Path.Combine(root, "dst");
+        Directory.CreateDirectory(Path.Combine(src, "Season 1"));
+        Directory.CreateDirectory(dst);
+        File.WriteAllText(Path.Combine(src, "a.txt"), new string('a', 100000));
+        File.WriteAllText(Path.Combine(src, "Season 1", "e01.mkv"), new string('e', 300000));
+        File.WriteAllText(Path.Combine(root, "src", "loose.txt"), "loose");
+
+        // copy a folder and a loose file
+        var st = RunJob(Spec(JobMode.Copy, dst, src, Path.Combine(root, "src", "loose.txt")), null);
+        Eq("ok", st.Result, "copy: result ok");
+        Check(File.Exists(Path.Combine(dst, "Show", "Season 1", "e01.mkv")) && File.Exists(Path.Combine(dst, "loose.txt")), "copy: files arrived");
+
+        // nothing to do the second time
+        st = RunJob(Spec(JobMode.Copy, dst, src), null);
+        Check(st.Result == "ok" && st.Summary.StartsWith("Nothing to copy"), "copy: identical files skipped");
+
+        // conflict: destination differs -> skip keeps it, replace overwrites it
+        string target = Path.Combine(dst, "Show", "a.txt");
+        File.WriteAllText(target, "different");
+        File.SetLastWriteTime(target, DateTime.Now.AddDays(-1));
+        int seen = 0;
+        st = RunJob(Spec(JobMode.Copy, dst, src), c => { seen = c.Count; return new ConflictChoice { Action = "skip" }; });
+        Check(seen == 1 && File.ReadAllText(target) == "different", "conflict: detected and skipped");
+        st = RunJob(Spec(JobMode.Copy, dst, src), c => new ConflictChoice { Action = "newer" });
+        Check(File.ReadAllText(target).Length == 100000, "conflict: replace only if newer");
+        File.WriteAllText(target, "different again");
+        st = RunJob(Spec(JobMode.Copy, dst, src), c => { var ch = new ConflictChoice { Action = "custom" }; ch.Skip.Add(c[0].Src); return ch; });
+        Check(File.ReadAllText(target) == "different again", "conflict: per-file skip");
+        st = RunJob(Spec(JobMode.Copy, dst, src), c => new ConflictChoice { Action = "cancel" });
+        Check(st.Result == "cancelled" && File.ReadAllText(target) == "different again", "conflict: cancel changes nothing");
+
+        // move
+        string moveSrc = Path.Combine(root, "move", "Film");
+        Directory.CreateDirectory(moveSrc);
+        File.WriteAllText(Path.Combine(moveSrc, "film.mkv"), new string('f', 200000));
+        st = RunJob(Spec(JobMode.Move, dst, moveSrc), null);
+        Eq("ok", st.Result, "move: result ok");
+        Check(File.Exists(Path.Combine(dst, "Film", "film.mkv")) && !File.Exists(Path.Combine(moveSrc, "film.mkv")), "move: moved");
+
+        // a folder into itself is refused
+        st = RunJob(Spec(JobMode.Copy, Path.Combine(src, "Season 1"), src), null);
+        Eq("error", st.Result, "copy: into itself refused");
+
+        // destination missing
+        st = RunJob(Spec(JobMode.Copy, Path.Combine(root, "nope"), src), null);
+        Eq("error", st.Result, "copy: missing destination reported");
+
+        // backup
+        if (BackupJob.Find7Zip() != null)
+        {
+            string bdir = Path.Combine(root, "backups");
+            st = RunJob(Spec(JobMode.Backup, bdir, src), null);
+            Eq("ok", st.Result, "backup: result ok");
+            Check(Directory.GetFiles(bdir, "Show_*.7z").Length == 1, "backup: archive created");
+            st = RunJob(Spec(JobMode.Backup, bdir, src), null);
+            Check(Directory.GetFiles(bdir, "Show_*.7z").Length == 2, "backup: second archive gets a new name");
+        }
+        else Console.WriteLine("(backup tests skipped - 7-Zip not installed)");
+
+        // links
+        string ldir = Path.Combine(root, "links");
+        Directory.CreateDirectory(ldir);
+        var ls = Spec(JobMode.Link, ldir, Path.Combine(src, "a.txt"), Path.Combine(src, "Season 1"));
+        ls.LinkType = "auto";
+        st = RunJob(ls, null);
+        Check(st.Result == "ok" && File.Exists(Path.Combine(ldir, "a.txt")) && Directory.Exists(Path.Combine(ldir, "Season 1")), "link: automatic");
+        var hs = Spec(JobMode.Link, Path.Combine(root, "src"), Path.Combine(src, "a.txt"));
+        hs.LinkType = "hard";
+        st = RunJob(hs, null);
+        Check(st.Result == "ok" && File.ReadAllText(Path.Combine(root, "src", "a.txt")).Length == 100000, "link: hard link");
+        var js = Spec(JobMode.Link, Path.Combine(root, "move"), Path.Combine(src, "Season 1"));
+        js.LinkType = "junction";
+        st = RunJob(js, null);
+        Check(st.Result == "ok" && File.Exists(Path.Combine(root, "move", "Season 1", "e01.mkv")), "link: junction");
+        st = RunJob(ls, null);
+        Eq("warn", st.Result, "link: existing names skipped");
+
+        // queue files
+        var q = Spec(JobMode.Copy, "\\\\srv\\x", "D:\\a");
+        JobQueue.Clear();
+        JobQueue.Add(q);
+        Eq(1, JobQueue.Files().Length, "queue: added");
+        var back = JobQueue.Pop();
+        Check(back != null && back.Destination == "\\\\srv\\x" && JobQueue.Files().Length == 0, "queue: popped");
+
+        try { foreach (var d in Directory.GetDirectories(ldir)) Directory.Delete(d); Directory.Delete(root, true); } catch { }
+    }
+}

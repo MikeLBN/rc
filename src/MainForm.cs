@@ -1,0 +1,481 @@
+// rc.exe - the progress window. Runs one job at a time and then any queued jobs.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace Rc
+{
+    public class MainForm : ThemedForm
+    {
+        readonly bool useQueue;
+        JobSpec firstJob;
+
+        // display
+        LineLabel titleLbl, subLbl, queueLbl, phaseLbl, statusLbl, fileNameLbl, fileInfoLbl;
+        Label pctLbl, speedLbl, resultLbl;
+        SpeedGraph graph;
+        FlatBar bar, fileBar;
+        Card fileCard;
+        TableLayoutPanel root;
+        readonly ToolTip tip = new ToolTip();
+        LogView log;
+        FlatButton openBtn, pauseBtn, closeBtn;
+        CheckBox closeOnDoneBox, onTopBox;
+        System.Windows.Forms.Timer timer;
+        readonly TaskbarProgress taskbar = new TaskbarProgress();
+
+        // state
+        JobSpec spec;
+        JobState st;
+        Thread worker;
+        string state = "idle";                 // idle | running | finished
+        bool started, asking, paused;
+        Process suspended;
+        readonly Stopwatch clock = Stopwatch.StartNew();
+        double pauseStart, closeAt = -1, nextAt = -1, lastQueueCheck = -10;
+        int runCount, good, bad, queueCount;
+        readonly Dictionary<string, string> labels = new Dictionary<string, string>();
+
+        public MainForm(JobSpec first, bool useQueue)
+        {
+            firstJob = first;
+            this.useQueue = useQueue;
+            BuildUi();
+        }
+
+        // ------------------------------------------------------------------ layout
+        void BuildUi()
+        {
+            SuspendLayout();
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Font = Theme.UI(9.75f);
+            BackColor = Theme.Back;
+            ForeColor = Theme.Text;
+            Text = "rc";
+            ClientSize = new Size(660, 600);
+            MinimumSize = new Size(540, 500);
+            StartPosition = FormStartPosition.CenterScreen;
+            ShowIcon = true;
+
+            root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(20, 14, 20, 16), BackColor = Theme.Back };
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 194));   // card: 12+40+6+64+8+10+6+24+12 + 10 margin
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));     // current item card (98 when shown): 12+22+8+5+6+20+12 + 10 margin
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
+
+            // header
+            var header = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0) };
+            queueLbl = new LineLabel(Theme.UI(8.25f), Theme.ChipText, 22) { Visible = false, BackColor = Theme.Chip, Padding = new Padding(6, 0, 6, 0) };
+            subLbl = new LineLabel(Theme.UI(9.75f), Theme.Muted, 22);
+            titleLbl = new LineLabel(Theme.Semi(15f), Theme.Text, 34);
+            header.Controls.Add(queueLbl); header.Controls.Add(subLbl); header.Controls.Add(titleLbl);
+            root.Controls.Add(header, 0, 0);
+
+            // overall card
+            var card = new Card { Dock = DockStyle.Fill };
+            var statusRow = new Panel { Dock = DockStyle.Top, Height = 24, BackColor = Theme.Card };
+            speedLbl = new Label { Dock = DockStyle.Right, AutoSize = true, Font = Theme.Semi(9.75f), TextAlign = ContentAlignment.MiddleRight, Padding = new Padding(12, 4, 0, 0), UseMnemonic = false };
+            statusLbl = new LineLabel(Theme.UI(9.75f), Theme.Muted, 24) { Dock = DockStyle.Fill };
+            statusRow.Controls.Add(statusLbl); statusRow.Controls.Add(speedLbl);
+            bar = new FlatBar { Dock = DockStyle.Top, Height = 10 };
+            graph = new SpeedGraph { Dock = DockStyle.Top, Height = 64 };
+            var phaseRow = new Panel { Dock = DockStyle.Top, Height = 40, BackColor = Theme.Card };
+            pctLbl = new Label { Dock = DockStyle.Right, Width = 110, Font = Theme.Light(19.5f), TextAlign = ContentAlignment.MiddleRight, Text = "0%", UseMnemonic = false };
+            phaseLbl = new LineLabel(Theme.Semi(11.25f), Theme.Text, 40) { Dock = DockStyle.Fill, Text = "Starting..." };
+            phaseRow.Controls.Add(phaseLbl); phaseRow.Controls.Add(pctLbl);
+            AddStack(card, phaseRow, Spacer(6), graph, Spacer(8), bar, Spacer(6), statusRow);
+            root.Controls.Add(card, 0, 1);
+
+            // current item card
+            fileCard = new Card { Dock = DockStyle.Fill, Visible = false };
+            fileNameLbl = new LineLabel(Theme.Semi(9.75f), Theme.Text, 22);
+            fileBar = new FlatBar { Dock = DockStyle.Top, Height = 5 };
+            fileInfoLbl = new LineLabel(Theme.UI(8.25f), Theme.Muted, 20);
+            AddStack(fileCard, fileNameLbl, Spacer(8), fileBar, Spacer(6), fileInfoLbl);
+            root.Controls.Add(fileCard, 0, 2);
+
+            // log
+            var logCard = new Card { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 6, 8) };
+            log = new LogView { Dock = DockStyle.Fill };
+            logCard.Controls.Add(log);
+            root.Controls.Add(logCard, 0, 3);
+
+            // toggles
+            var toggles = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(0, 8, 0, 0), Margin = new Padding(0), BackColor = Theme.Back };
+            closeOnDoneBox = new CheckBox { Text = "Close when done", AutoSize = true, ForeColor = Theme.Text, Margin = new Padding(2, 0, 22, 0), Checked = Settings.GetBool("CloseOnDone", false) };
+            onTopBox = new CheckBox { Text = "Keep on top", AutoSize = true, ForeColor = Theme.Text, Margin = new Padding(0), Checked = Settings.GetBool("OnTop", false) };
+            toggles.Controls.Add(closeOnDoneBox); toggles.Controls.Add(onTopBox);
+            root.Controls.Add(toggles, 0, 4);
+
+            // footer
+            var footer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 10, 0, 0), BackColor = Theme.Back };
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = Theme.Back };
+            openBtn = new FlatButton("Open destination") { Margin = new Padding(0) };
+            pauseBtn = new FlatButton("Pause") { Visible = false };
+            closeBtn = new FlatButton("Cancel");
+            buttons.Controls.Add(openBtn); buttons.Controls.Add(pauseBtn); buttons.Controls.Add(closeBtn);
+            resultLbl = new Label { Dock = DockStyle.Fill, Font = Theme.Semi(9f), TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, AutoEllipsis = true, Padding = new Padding(0, 0, 8, 0) };
+            footer.Controls.Add(resultLbl); footer.Controls.Add(buttons);
+            root.Controls.Add(footer, 0, 5);
+
+            Controls.Add(root);
+            CancelButton = closeBtn;
+            ResumeLayout(false);
+            PerformLayout();
+
+            // events
+            closeOnDoneBox.CheckedChanged += (s, e) =>
+            {
+                Settings.SetBool("CloseOnDone", closeOnDoneBox.Checked);
+                if (!closeOnDoneBox.Checked && closeAt >= 0) { closeAt = -1; statusLbl.Text = ""; }
+            };
+            onTopBox.CheckedChanged += (s, e) => { TopMost = onTopBox.Checked; Settings.SetBool("OnTop", onTopBox.Checked); };
+            openBtn.Click += (s, e) =>
+            {
+                if (spec != null && spec.Destination.Length > 0)
+                    try { Process.Start("explorer.exe", "\"" + spec.Destination + "\""); } catch { }
+            };
+            pauseBtn.Click += (s, e) => TogglePause();
+            closeBtn.Click += (s, e) =>
+            {
+                if (state == "running")
+                {
+                    string extra = queueCount > 0 ? "\r\n\r\nThe " + queueCount + " queued operation(s) will still run." : "";
+                    if (Ask("Stop the current operation?\r\nFiles that are already finished are kept." + extra)) RequestCancel();
+                }
+                else Close();
+            };
+
+            timer = new System.Windows.Forms.Timer { Interval = 200 };
+            timer.Tick += (s, e) => Tick();
+        }
+
+        void ShowFileCard(bool on)
+        {
+            if (fileCard.Visible == on) return;
+            fileCard.Visible = on;
+            root.RowStyles[2].Height = on ? 98 * DeviceScale : 0;
+        }
+
+        float DeviceScale { get { using (var g = CreateGraphics()) return g.DpiX / 96f; } }
+
+        static Control Spacer(int h) { return new Panel { Dock = DockStyle.Top, Height = h, BackColor = Theme.Card }; }
+
+        /// <summary>Stacks controls top to bottom (Dock=Top stacks in reverse order of adding).</summary>
+        static void AddStack(Control parent, params Control[] items)
+        {
+            for (int i = items.Length - 1; i >= 0; i--) { items[i].Dock = DockStyle.Top; parent.Controls.Add(items[i]); }
+        }
+
+        bool Ask(string text)
+        {
+            return MessageBox.Show(this, text, "rc", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+        }
+
+        // ------------------------------------------------------------------ lifecycle
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            TopMost = onTopBox.Checked;
+            if (firstJob != null) ApplyLook(firstJob);
+            timer.Start();
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            WindowState = FormWindowState.Normal;
+            Activate();
+            try
+            {
+                double ms = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds;
+                Log.Write("info", string.Format("window shown {0:N0} ms after start", ms));
+            }
+            catch { }
+            BeginInvoke(new Action(Kickoff));      // start right after the first paint
+        }
+
+        void Kickoff()
+        {
+            if (started) return;
+            started = true;
+            RefreshQueue();
+            if (firstJob != null) StartJob(firstJob);
+            else if (useQueue) { var j = JobQueue.Pop(); RefreshQueue(); if (j != null) StartJob(j); }
+            firstJob = null;
+        }
+
+        void ApplyLook(JobSpec j)
+        {
+            var accent = Theme.Accent(j.Mode);
+            Icon = Theme.MakeIcon(j.Mode);
+            bar.SetColor(accent); fileBar.SetColor(accent);
+            graph.Accent = accent;
+            speedLbl.ForeColor = accent;
+            string verb = j.Mode == JobMode.Copy ? "Copying" : j.Mode == JobMode.Move ? "Moving" : j.Mode == JobMode.Backup ? "Backing up" : "Creating links";
+            titleLbl.Text = verb + (j.Mode == JobMode.Link ? " in " : " to ") + j.Destination;
+            subLbl.Text = j.Paths.Count == 1 ? "From " + j.Paths[0] : j.Paths.Count + " items from " + Util.Parent(j.Paths[0]);
+            openBtn.Text = j.Mode == JobMode.Backup ? "Open backup folder" : j.Mode == JobMode.Link ? "Open folder" : "Open destination";
+            Text = WindowTitle(j);
+        }
+
+        static string WindowTitle(JobSpec j)
+        {
+            string leaf = Util.Leaf(j.Destination);
+            if (leaf.Length == 0) leaf = j.Destination;
+            switch (j.Mode)
+            {
+                case JobMode.Backup: return "Backup to " + leaf;
+                case JobMode.Link: return "Links in " + leaf;
+                default: return j.Verb + " to " + leaf;
+            }
+        }
+
+        void StartJob(JobSpec j)
+        {
+            runCount++;
+            if (runCount > 1) log.Append(new LogEntry(LogKind.Head, j.Label()));
+            spec = j;
+            ApplyLook(j);
+
+            phaseLbl.ForeColor = Theme.Text; phaseLbl.Text = "Starting...";
+            resultLbl.Text = ""; statusLbl.Text = ""; speedLbl.Text = "";
+            bar.Value = 0; pctLbl.Text = "0%";
+            ShowFileCard(false);
+            graph.Clear();
+            closeBtn.Text = "Cancel"; closeBtn.Normal(); closeBtn.Enabled = true;
+            pauseBtn.Text = "Pause"; pauseBtn.Enabled = true; pauseBtn.Visible = true;
+            paused = false; suspended = null; closeAt = -1;
+            taskbar.State(Handle, TaskbarState.Normal); taskbar.Value(Handle, 0);
+
+            Log.Header(titleLbl.Text + "  (" + subLbl.Text + ")");
+            st = new JobState();
+            var job = Job.Create(j, st);
+            worker = new Thread(job.Run) { IsBackground = true, Name = "rc job" };
+            state = "running";
+            worker.Start();
+        }
+
+        void FinishJob()
+        {
+            DrainLog();
+            state = "finished";
+            if (st.Result == "ok") good++; else bad++;
+            Color col; string phase;
+            switch (st.Result)
+            {
+                case "ok": col = Theme.Green; phase = "Completed"; taskbar.State(Handle, TaskbarState.Normal); taskbar.Value(Handle, 100); break;
+                case "warn": col = Theme.Amber; phase = "Completed with warnings"; taskbar.State(Handle, TaskbarState.Paused); break;
+                case "cancelled": col = Theme.Gray; phase = "Cancelled"; taskbar.State(Handle, TaskbarState.Paused); break;
+                default: col = Theme.Red; phase = "Failed"; taskbar.State(Handle, TaskbarState.Error); taskbar.Value(Handle, Math.Max(bar.Value, 100)); break;
+            }
+            phaseLbl.Text = phase; phaseLbl.ForeColor = col;
+            string summary = st.Summary ?? "";
+            Color resCol = col;
+            if (runCount > 1)
+            {
+                summary = string.Format("{0} operations finished: {1} OK, {2} with problems.  Last: {3}", runCount, good, bad, summary);
+                if (bad > 0 && st.Result == "ok") resCol = Theme.Amber;
+            }
+            resultLbl.Text = summary; resultLbl.ForeColor = resCol;
+            tip.SetToolTip(resultLbl, summary);
+            if (st.Result == "ok") { bar.Value = 100; pctLbl.Text = "100%"; } else bar.SetColor(col);
+            speedLbl.Text = st.AvgText ?? "";
+            ShowFileCard(false);
+            pauseBtn.Visible = false;
+            paused = false; suspended = null;
+            closeBtn.Text = "Close"; closeBtn.Primary(Theme.Accent(spec.Mode)); closeBtn.Enabled = true;
+            Text = phase + " - " + WindowTitle(spec);
+            if (closeOnDoneBox.Checked && st.Result == "ok" && bad == 0 && (!useQueue || JobQueue.Files().Length == 0))
+                closeAt = clock.Elapsed.TotalSeconds + 4;
+        }
+
+        void RequestCancel()
+        {
+            if (state != "running" || st == null || st.Done) return;
+            if (paused) { Native.Suspend(suspended, false); suspended = null; paused = false; st.Paused = false; }
+            pauseBtn.Enabled = false;
+            st.Cancel = true;
+            st.Phase = "Cancelling...";
+            try { var p = st.Proc; if (p != null && !p.HasExited) p.Kill(); } catch { }
+            closeBtn.Enabled = false;
+        }
+
+        void TogglePause()
+        {
+            if (state != "running" || st == null || st.Done) return;
+            double now = clock.Elapsed.TotalSeconds;
+            if (!paused)
+            {
+                paused = true; st.Paused = true; pauseStart = now;
+                suspended = st.Proc;
+                Native.Suspend(suspended, true);
+                pauseBtn.Text = "Resume";
+                phaseLbl.Text = "Paused";
+                speedLbl.Text = "paused";
+                taskbar.State(Handle, TaskbarState.Paused);
+                log.Append(new LogEntry(LogKind.Info, "Paused"));
+            }
+            else
+            {
+                Native.Suspend(suspended, false);
+                suspended = null;
+                st.PausedSecs += now - pauseStart;
+                paused = false; st.Paused = false;
+                pauseBtn.Text = "Pause";
+                taskbar.State(Handle, TaskbarState.Normal);
+                log.Append(new LogEntry(LogKind.Info, "Resumed"));
+            }
+        }
+
+        void DrainLog()
+        {
+            if (st == null) return;
+            LogEntry e; int n = 0;
+            log.BeginUpdate();
+            while (n < 400 && st.Entries.TryDequeue(out e)) { log.Append(e); n++; }
+            log.EndUpdate();
+        }
+
+        void RefreshQueue()
+        {
+            if (!useQueue) { queueCount = 0; return; }
+            var files = JobQueue.Files();
+            queueCount = files.Length;
+            if (files.Length == 0) { queueLbl.Visible = false; return; }
+            var names = new List<string>();
+            foreach (var f in files)
+            {
+                string key = Path.GetFileName(f);
+                string lbl;
+                if (!labels.TryGetValue(key, out lbl)) { var j = JobQueue.Read(f); lbl = j != null ? j.Label() : "?"; labels[key] = lbl; }
+                names.Add(lbl);
+            }
+            queueLbl.Text = string.Format("Up next ({0}):  {1}", files.Length, string.Join(Util.Dot, names));
+            queueLbl.Visible = true;
+        }
+
+        // ------------------------------------------------------------------ 5x per second
+        void Tick()
+        {
+            try
+            {
+                double now = clock.Elapsed.TotalSeconds;
+                if (now - lastQueueCheck >= 1) { lastQueueCheck = now; RefreshQueue(); }
+                if (asking) return;
+                if (!started && now > 1.5) Kickoff();
+
+                if (state == "running")
+                {
+                    DrainLog();
+
+                    if (st.Conflicts != null && st.ConflictAnswer == null)
+                    {
+                        asking = true;
+                        try
+                        {
+                            taskbar.State(Handle, TaskbarState.Paused);
+                            phaseLbl.Text = "Waiting for your choice...";
+                            using (var dlg = new ConflictDialog(st.Conflicts, spec.Mode)) { dlg.ShowDialog(this); st.ConflictAnswer = dlg.Choice; }
+                            taskbar.State(Handle, TaskbarState.Normal);
+                        }
+                        finally { asking = false; st.Answered.Set(); }
+                        return;
+                    }
+                    if (st.AskText != null)
+                    {
+                        asking = true;
+                        try
+                        {
+                            st.AskAnswer = MessageBox.Show(this, st.AskText, WindowTitle(spec), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+                        }
+                        finally { asking = false; st.Answered.Set(); }
+                        return;
+                    }
+
+                    if (paused && !st.Done)
+                    {
+                        // a new process may have started right as we paused - freeze it too
+                        var p = st.Proc;
+                        if (p != null && !ReferenceEquals(p, suspended)) { suspended = p; Native.Suspend(p, true); }
+                        Text = "Paused - " + WindowTitle(spec);
+                        return;
+                    }
+
+                    phaseLbl.Text = st.Phase;
+                    double pct = Math.Max(0, Math.Min(100, st.Pct));
+                    bar.Value = pct;
+                    pctLbl.Text = Math.Floor(pct).ToString("N0") + "%";
+                    statusLbl.Text = st.Status;
+                    taskbar.Value(Handle, pct);
+                    Text = string.Format("{0:N0}% - {1}{2}", Math.Floor(pct), WindowTitle(spec), queueCount > 0 ? " (+" + queueCount + " queued)" : "");
+                    if (!string.IsNullOrEmpty(st.FileName))
+                    {
+                        ShowFileCard(true);
+                        fileNameLbl.Text = st.FileName;
+                        fileBar.Value = st.FilePct;
+                        fileInfoLbl.Text = st.FileInfo;
+                    }
+                    if (st.Running)
+                    {
+                        graph.Add(st.Speed);
+                        speedLbl.Text = Util.Size(st.Speed) + "/s";
+                    }
+                    if (st.Done) { FinishJob(); nextAt = -1; }
+                }
+                else if (closeAt >= 0 && queueCount == 0)
+                {
+                    int left = (int)Math.Ceiling(closeAt - now);
+                    if (left <= 0) { closeAt = -1; Close(); return; }
+                    statusLbl.Text = "Closing in " + left + " s - untick 'Close when done' to keep it open";
+                }
+                else if (useQueue && queueCount > 0)
+                {
+                    // idle or finished and something is waiting: start it after a short pause
+                    if (nextAt < 0) nextAt = now + 1.5;
+                    if (now >= nextAt)
+                    {
+                        nextAt = -1;
+                        var j = JobQueue.Pop();
+                        RefreshQueue();
+                        if (j != null) StartJob(j);
+                    }
+                }
+            }
+            catch (Exception ex) { statusLbl.Text = "Display error: " + ex.Message; }
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            bool running = state == "running";
+            int queued = useQueue ? JobQueue.Files().Length : 0;
+            if (running || queued > 0)
+            {
+                string text = running && queued > 0 ? "Stop the current operation and remove the " + queued + " queued one(s)?"
+                            : running ? "Stop the current operation?\r\nFiles that are already finished are kept."
+                            : "Remove the " + queued + " queued operation(s)?";
+                if (!Ask(text)) { e.Cancel = true; return; }
+                if (useQueue) JobQueue.Clear();
+                RequestCancel();
+            }
+            timer.Stop();
+            base.OnFormClosing(e);
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            base.OnFormClosed(e);
+            // give a cancelled job time to clean up (e.g. delete an unfinished archive)
+            if (worker != null && worker.IsAlive) worker.Join(20000);
+        }
+    }
+}

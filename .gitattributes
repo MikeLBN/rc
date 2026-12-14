@@ -1,0 +1,7 @@
+* text=auto
+*.cs text eol=crlf
+*.cpp text eol=crlf
+*.def text eol=crlf
+*.bat text eol=crlf
+*.md text eol=crlf
+*.ico binary

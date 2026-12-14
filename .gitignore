@@ -1,0 +1,6 @@
+build/
+pkg/
+*.zip
+*.obj
+*.exp
+*.lib

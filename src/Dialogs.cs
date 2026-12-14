@@ -1,0 +1,281 @@
+// rc.exe - dialogs: files already exist, link type, "added to queue" popup, help.
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace Rc
+{
+    /// <summary>"N files already exist on the destination" - replace all / skip all / newer only / per file.</summary>
+    public class ConflictDialog : ThemedForm
+    {
+        public ConflictChoice Choice = new ConflictChoice();
+        readonly ListView list;
+        readonly CheckBox allBox;
+        readonly Label countLbl;
+        readonly FlatButton customBtn;
+        bool bulk;
+
+        public ConflictDialog(List<Conflict> items, JobMode mode)
+        {
+            SuspendLayout();
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Font = Theme.UI(9.75f);
+            BackColor = Theme.Back;
+            Text = "Files already exist";
+            ClientSize = new Size(780, 560);
+            MinimumSize = new Size(640, 420);
+            StartPosition = FormStartPosition.CenterParent;
+            ShowInTaskbar = false;
+            MinimizeBox = false;
+            Icon = Theme.MakeIcon(mode);
+            var accent = Theme.Accent(mode);
+
+            var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(20, 14, 20, 16) };
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 74));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+
+            var head = new Panel { Dock = DockStyle.Fill };
+            var sub = new Label { Dock = DockStyle.Top, Height = 24, ForeColor = Theme.Muted, UseMnemonic = false,
+                Text = "They differ from the files you are about to " + (mode == JobMode.Move ? "move" : "copy") + ". Identical files are skipped anyway." };
+            var title = new Label { Dock = DockStyle.Top, Height = 34, Font = Theme.Semi(13.5f), UseMnemonic = false,
+                Text = items.Count + " file(s) already exist on the destination" };
+            head.Controls.Add(sub); head.Controls.Add(title);
+            root.Controls.Add(head, 0, 0);
+
+            int newer = items.Count(c => c.Class == "Newer");
+            var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(0, 4, 0, 0) };
+            opts.Controls.Add(OptionButton("Replace all", "Overwrite the files on the destination", "replace", accent));
+            opts.Controls.Add(OptionButton("Skip all", "Keep the destination files, only add new ones", "skip", accent));
+            opts.Controls.Add(OptionButton("Replace only if mine is newer (" + newer + ")", "Skip files that are newer or the same age on the destination", "newer", accent));
+            root.Controls.Add(opts, 0, 1);
+
+            var listCard = new Card { Dock = DockStyle.Fill, Padding = new Padding(10, 8, 10, 8) };
+            list = new ListView
+            {
+                Dock = DockStyle.Fill, View = View.Details, CheckBoxes = true, FullRowSelect = true, BorderStyle = BorderStyle.None,
+                HeaderStyle = ColumnHeaderStyle.Nonclickable, Font = Theme.UI(9f), BackColor = Theme.Card, ForeColor = Theme.Text
+            };
+            Theme.DarkControl(list);
+            list.Columns.Add("File", 300);
+            list.Columns.Add("", 110);
+            list.Columns.Add("Yours", 150);
+            list.Columns.Add("Destination", 150);
+            foreach (var c in items)
+            {
+                var it = new ListViewItem(c.Rel) { Checked = true, Tag = c, UseItemStyleForSubItems = false, ForeColor = Theme.Text, BackColor = Theme.Card };
+                string tag = c.Class == "Newer" ? "yours is newer" : c.Class == "Older" ? "yours is OLDER" : "different size";
+                var sTag = it.SubItems.Add(tag);
+                sTag.ForeColor = c.Class == "Newer" ? Theme.Green : c.Class == "Older" ? Theme.Amber : Theme.Muted;
+                sTag.BackColor = Theme.Card;
+                var s1 = it.SubItems.Add(Util.Size(c.SrcSize) + ", " + (c.SrcTime.HasValue ? c.SrcTime.Value.ToString("g") : "?"));
+                var s2 = it.SubItems.Add((c.DstSize >= 0 ? Util.Size(c.DstSize) : "?") + ", " + (c.DstTime.HasValue ? c.DstTime.Value.ToString("g") : "?"));
+                s1.ForeColor = s2.ForeColor = Theme.Text; s1.BackColor = s2.BackColor = Theme.Card;
+                list.Items.Add(it);
+            }
+            allBox = new CheckBox { Dock = DockStyle.Top, Text = "Select all  (ticked = replace)", Checked = true, Height = 28, BackColor = Theme.Card, ForeColor = Theme.Text };
+            listCard.Controls.Add(list);
+            listCard.Controls.Add(allBox);
+            root.Controls.Add(listCard, 0, 2);
+
+            var footer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 12, 0, 0) };
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false };
+            customBtn = new FlatButton("Replace selected") { Margin = new Padding(0) };
+            var cancelBtn = new FlatButton("Cancel");
+            buttons.Controls.Add(customBtn); buttons.Controls.Add(cancelBtn);
+            countLbl = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, TextAlign = ContentAlignment.MiddleLeft };
+            footer.Controls.Add(countLbl); footer.Controls.Add(buttons);
+            root.Controls.Add(footer, 0, 3);
+            Controls.Add(root);
+            CancelButton = cancelBtn;
+            ResumeLayout(false);
+            PerformLayout();
+
+            allBox.CheckedChanged += (s, e) =>
+            {
+                bulk = true;
+                list.BeginUpdate();
+                foreach (ListViewItem it in list.Items) it.Checked = allBox.Checked;
+                list.EndUpdate();
+                bulk = false;
+                UpdateCount();
+            };
+            list.ItemChecked += (s, e) => { if (!bulk) UpdateCount(); };
+            customBtn.Click += (s, e) =>
+            {
+                Choice = new ConflictChoice { Action = "custom" };
+                foreach (ListViewItem it in list.Items) if (!it.Checked) Choice.Skip.Add(((Conflict)it.Tag).Src);
+                DialogResult = DialogResult.OK;
+            };
+            cancelBtn.Click += (s, e) => { Choice = new ConflictChoice { Action = "cancel" }; DialogResult = DialogResult.Cancel; };
+            UpdateCount();
+        }
+
+        Button OptionButton(string title, string desc, string action, Color accent)
+        {
+            var b = new Button
+            {
+                Text = title + "\r\n" + desc, TextAlign = ContentAlignment.MiddleLeft, Size = new Size(236, 62), Margin = new Padding(0, 0, 10, 0),
+                FlatStyle = FlatStyle.Flat, BackColor = Theme.Button, ForeColor = Theme.Text, Cursor = Cursors.Hand, UseMnemonic = false, Padding = new Padding(8, 0, 4, 0)
+            };
+            b.FlatAppearance.BorderColor = Theme.ButtonBorder;
+            b.FlatAppearance.MouseOverBackColor = Color.FromArgb(Theme.Dark ? 40 : 18, accent);
+            b.Click += (s, e) => { Choice = new ConflictChoice { Action = action }; DialogResult = DialogResult.OK; };
+            return b;
+        }
+
+        void UpdateCount()
+        {
+            int n = list.CheckedItems.Count;
+            countLbl.Text = n + " of " + list.Items.Count + " selected to replace";
+            customBtn.Text = "Replace selected (" + n + ")";
+        }
+    }
+
+    /// <summary>Which kind of link to create.</summary>
+    public class LinkTypeDialog : ThemedForm
+    {
+        public string Result;
+        public LinkTypeDialog(int files, int dirs, string dest)
+        {
+            SuspendLayout();
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Font = Theme.UI(9.75f);
+            BackColor = Theme.Back;
+            Text = "Create links";
+            ClientSize = new Size(500, 430);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false; MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            TopMost = true;
+            Icon = Theme.MakeIcon(JobMode.Link);
+
+            var what = new List<string>();
+            if (files > 0) what.Add(files + " file(s)");
+            if (dirs > 0) what.Add(dirs + " folder(s)");
+            var title = new Label { Text = "Create links", Font = Theme.Semi(13.5f), Location = new Point(20, 14), AutoSize = true };
+            var info = new Label { Text = "Links to " + string.Join(" and ", what) + " will be created in\r\n" + dest, ForeColor = Theme.Muted, Location = new Point(20, 46), Size = new Size(460, 40), AutoEllipsis = true, UseMnemonic = false };
+            Controls.Add(title); Controls.Add(info);
+
+            var card = new Card { Location = new Point(20, 92), Size = new Size(460, 270) };
+            Controls.Add(card);
+            var options = new[]
+            {
+                new[] { "auto", "Automatic (recommended)", "Symbolic link. If Windows doesn't allow it: hard link for files, junction for folders." },
+                new[] { "symlink", "Symbolic link", "Files and folders, any drive, network paths. Needs Developer Mode or admin (asks once)." },
+                new[] { "hard", "Hard link", "Files only, same drive only. A second name for the same file." },
+                new[] { "junction", "Junction", "Folders only, local drives only." }
+            };
+            var radios = new List<RadioButton>();
+            int y = 12;
+            foreach (var o in options)
+            {
+                var rb = new RadioButton { Text = o[1], Font = Theme.Semi(9.75f), Location = new Point(14, y), AutoSize = true, Tag = o[0], BackColor = Theme.Card, ForeColor = Theme.Text, Checked = o[0] == "auto" };
+                var d = new Label { Text = o[2], ForeColor = Theme.Muted, Font = Theme.UI(8.25f), Location = new Point(32, y + 22), Size = new Size(410, 34), BackColor = Theme.Card };
+                card.Controls.Add(rb); card.Controls.Add(d);
+                radios.Add(rb);
+                y += 63;
+            }
+            var ok = new FlatButton("Create links") { Location = new Point(270, 378), AutoSize = false, Size = new Size(110, 34) };
+            ok.Primary(Theme.Accent(JobMode.Link));
+            var cancel = new FlatButton("Cancel") { Location = new Point(390, 378), AutoSize = false, Size = new Size(90, 34) };
+            Controls.Add(ok); Controls.Add(cancel);
+            AcceptButton = ok; CancelButton = cancel;
+            ok.Click += (s, e) => { Result = (string)radios.First(r => r.Checked).Tag; DialogResult = DialogResult.OK; };
+            cancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; };
+            ResumeLayout(false);
+        }
+    }
+
+    /// <summary>Small "Added to queue" popup in the bottom-right corner, closes by itself.</summary>
+    public class Toast : Form
+    {
+        readonly string head, line1, line2;
+        readonly Color accent;
+        public Toast(string label, int position, Color accent)
+        {
+            this.accent = accent;
+            head = "Added to queue";
+            line1 = label;
+            line2 = "Position " + Math.Max(1, position) + " - it starts when the current operation finishes.";
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Font = Theme.UI(9.75f);
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            StartPosition = FormStartPosition.Manual;
+            BackColor = Theme.Card;
+            ClientSize = new Size(380, 86);
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+            var t = new Timer { Interval = 4000 };
+            t.Tick += (s, e) => { t.Stop(); Close(); };
+            t.Start();
+            Click += (s, e) => Close();
+        }
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            var wa = Screen.PrimaryScreen.WorkingArea;
+            Location = new Point(wa.Right - Width - 12, wa.Bottom - Height - 12);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            float k = g.DpiX / 96f;
+            using (var pen = new Pen(Theme.ButtonBorder)) g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            using (var b = new SolidBrush(accent)) g.FillRectangle(b, 0, 0, (int)(5 * k), Height);
+            int x = (int)(20 * k), w = Width - x - 10;
+            using (var f = Theme.Semi(10.5f)) TextRenderer.DrawText(g, head, f, new Rectangle(x, (int)(10 * k), w, (int)(24 * k)), Theme.Text, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, line1, Font, new Rectangle(x, (int)(34 * k), w, (int)(20 * k)), Theme.Text, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            using (var f = Theme.UI(8.25f)) TextRenderer.DrawText(g, line2, f, new Rectangle(x, (int)(56 * k), w, (int)(22 * k)), Theme.Muted, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+    }
+
+    /// <summary>Usage text (and an error, if the command line was wrong).</summary>
+    public class HelpForm : ThemedForm
+    {
+        public HelpForm(string error)
+        {
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Font = Theme.UI(9.75f);
+            BackColor = Theme.Back;
+            Text = "rc.exe";
+            ClientSize = new Size(760, 520);
+            StartPosition = FormStartPosition.CenterScreen;
+            Icon = Theme.MakeIcon(JobMode.Copy);
+            var text = new TextBox
+            {
+                Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill,
+                Font = new Font("Consolas", 9.75f), BackColor = Theme.Card, ForeColor = Theme.Text, BorderStyle = BorderStyle.None,
+                Text = CommandLine.Usage.Replace("\n", "\r\n").Replace("\r\r\n", "\r\n")
+            };
+            var pad = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14), BackColor = Theme.Card };
+            Theme.DarkControl(text);
+            pad.Controls.Add(text);
+            var outer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 8, 16, 8) };
+            outer.Controls.Add(pad);
+            Controls.Add(outer);
+            if (!string.IsNullOrEmpty(error))
+            {
+                var err = new Label { Dock = DockStyle.Top, Height = 48, Text = error, ForeColor = Theme.Red, Font = Theme.Semi(9.75f), Padding = new Padding(16, 12, 16, 0), UseMnemonic = false };
+                Controls.Add(err);
+            }
+            var footer = new Panel { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(16, 6, 16, 12) };
+            var close = new FlatButton("Close") { Dock = DockStyle.Right, AutoSize = false, Width = 90 };
+            var copy = new FlatButton("Copy text") { Dock = DockStyle.Right, AutoSize = false, Width = 100 };
+            footer.Controls.Add(copy); footer.Controls.Add(close);
+            Controls.Add(footer);
+            close.Click += (s, e) => Close();
+            copy.Click += (s, e) => { try { Clipboard.SetText(text.Text); } catch { } };
+            CancelButton = close;
+        }
+    }
+}
