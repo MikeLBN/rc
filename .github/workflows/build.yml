@@ -20,10 +20,23 @@ jobs:
         with:
           arch: x64
 
-      - name: Stamp the build number (release build-N)
+      - name: Work out the version (VERSION file = major.minor, patch = next unused number)
+        id: ver
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          Set-Content src\BuildInfo.cs "namespace Rc { public static class BuildInfo { public static readonly int Number = ${{ github.run_number }}; } }"
+          $base = (Get-Content VERSION -Raw).Trim()
+          $tags = gh api "repos/${{ github.repository }}/releases?per_page=100" --paginate --jq '.[].tag_name'
+          $patch = 0
+          foreach ($t in $tags) {
+            if ($t -match ('^v' + [regex]::Escape($base) + '\.(\d+)$')) { $n = [int]$Matches[1]; if ($n -ge $patch) { $patch = $n + 1 } }
+          }
+          $v = "$base.$patch"
+          "version=$v" >> $env:GITHUB_OUTPUT
+          $src = (Get-Content src\BuildInfo.cs -Raw) -replace '"0\.0\.0"', ('"' + $v + '"')
+          Set-Content src\BuildInfo.cs $src
+          Write-Host "Version $v"
 
       - name: Build rc.exe, rc-shell.dll and the tests
         shell: cmd
@@ -55,7 +68,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "build-${{ github.run_number }}"
+          $tag = "v${{ steps.ver.outputs.version }}"
           $sha = "${{ github.sha }}".Substring(0, 7)
-          $notes = "Automatic build $tag from commit $sha.`n`nUnzip and run **install.cmd**. Already installed? Run ``rc.exe -update`` or use *Check for updates* in rc's help window."
+          $notes = "rc $tag, built from commit $sha.`n`nUnzip and run **install.cmd**. Already installed? Run ``rc.exe -update`` or use *Check for updates* in rc's help window."
           gh release create $tag rc.zip --title "rc $tag" --notes $notes --target "${{ github.sha }}" --latest

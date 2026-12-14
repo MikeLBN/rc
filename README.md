@@ -95,6 +95,11 @@ Settings, logs (`logs\yyyy-MM-dd.log`) and the queue live in `%LOCALAPPDATA%\rc`
 
 GitHub Actions builds both on every push to `main`, runs the tests - including real robocopy, 7-Zip and mklink jobs on Windows - and publishes `rc.zip` as a new release.
 
+## Versions
+
+Releases are numbered `vMAJOR.MINOR.PATCH`. `MAJOR.MINOR` comes from the `VERSION` file; every push to `main` builds,
+tests and publishes the next patch release (v1.0.0, v1.0.1, ...). Edit `VERSION` to start a new minor or major version.
+
 ## Credits
 
 rc was written by Claude, Anthropic's AI model, directed by MikeLBN: he set the requirements, tried each version and steered every change; Claude wrote the code, tests and build.

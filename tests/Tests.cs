@@ -117,6 +117,8 @@ static class Tests
         Check(BackupJob.ParseProgress("  3%", out pct, out file) && pct == 3 && file == null, "7-zip: progress only");
         Check(!BackupJob.ParseProgress("Everything is Ok", out pct, out file), "7-zip: other text");
         Eq("Stuff", BackupJob.ArchiveBaseName(new System.Collections.Generic.List<string> { @"D:\Stuff\a.txt", @"D:\Stuff\Folder" }), "backup name: several items -> their folder");
+        Check(Updater.ParseTag("v1.0.10") > Updater.ParseTag("v1.0.9") && Updater.ParseTag("v1.1.0") > Updater.ParseTag("v1.0.99"), "version: numeric order");
+        Check(Updater.ParseTag("build-15") < Updater.ParseTag("v1.0.0"), "version: old build-N releases are older than v1.0.0");
         Eq("Backup", BackupJob.ArchiveBaseName(new System.Collections.Generic.List<string> { @"D:\One\a.txt", @"D:\Two\b" }), "backup name: different folders -> Backup");
 
         Eq("a|b\"c.mkv", Util.Leaf("D:\\x\\a|b\"c.mkv"), "leaf: odd characters do not throw");

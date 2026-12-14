@@ -17,7 +17,15 @@ namespace Rc
         public const string Repo = "MikeLBN/rc";
         static readonly string[] Files = { "rc.exe", "rc-shell.dll", "README.md", "install.cmd", "uninstall.cmd" };
 
-        public static string CurrentVersion { get { return BuildInfo.Number > 0 ? "build-" + BuildInfo.Number : "development build"; } }
+        public static string CurrentVersion { get { return BuildInfo.Version == "0.0.0" ? "development build" : "v" + BuildInfo.Version; } }
+
+        /// <summary>"v1.2.3" -> 1.2.3. Old "build-N" releases count as older than any v-version.</summary>
+        public static Version ParseTag(string tag)
+        {
+            var m = Regex.Match(tag ?? "", @"^v?(\d+)\.(\d+)(?:\.(\d+))?$");
+            if (!m.Success) return new Version(0, 0, 0);
+            return new Version(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 0);
+        }
 
         /// <summary>Files replaced by an update are renamed *.old-N (a running exe or a DLL loaded in Explorer can't be overwritten,
         /// but can be renamed). They are removed on the next start, once nothing uses them any more.</summary>
@@ -62,9 +70,8 @@ namespace Rc
             }
             finally { Cursor.Current = Cursors.Default; }
 
-            int latest;
-            int.TryParse(Regex.Match(tag, @"\d+").Value, out latest);
-            if (BuildInfo.Number > 0 && latest <= BuildInfo.Number)
+            var current = ParseTag(BuildInfo.Version);
+            if (current > new Version(0, 0, 0) && ParseTag(tag) <= current)
             {
                 MessageBox.Show(owner, "You have the latest version (" + CurrentVersion + ").", "rc - update", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
