@@ -236,7 +236,7 @@ namespace Rc
             Font = Theme.UI(9.75f);
             BackColor = Theme.Back;
             Text = "rc.exe";
-            ClientSize = new Size(760, 520);
+            ClientSize = new Size(900, 560);
             StartPosition = FormStartPosition.CenterScreen;
             Icon = Theme.MakeIcon(JobMode.Copy);
             var text = new TextBox
@@ -256,19 +256,31 @@ namespace Rc
                 var err = new Label { Dock = DockStyle.Top, Height = 48, Text = error, ForeColor = Theme.Red, Font = Theme.Semi(9.75f), Padding = new Padding(16, 12, 16, 0), UseMnemonic = false };
                 Controls.Add(err);
             }
-            var footer = new Panel { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(16, 6, 16, 12) };
-            var close = new FluentButton("Close") { Dock = DockStyle.Right, AutoSize = false, Width = 90 };
-            var copy = new FluentButton("Copy text") { Dock = DockStyle.Right, AutoSize = false, Width = 100 };
-            var update = new FluentButton("Check for updates") { Dock = DockStyle.Left, AutoSize = false, Width = 150, Margin = new Padding(0) };
-            var settings = new FluentButton("Settings") { Dock = DockStyle.Left, AutoSize = false, Width = 100, Margin = new Padding(0) };
-            var version = new Label { Dock = DockStyle.Fill, Text = "   " + Updater.CurrentVersion, ForeColor = Theme.Muted, TextAlign = ContentAlignment.MiddleLeft };
-            footer.Controls.Add(version); footer.Controls.Add(update); footer.Controls.Add(settings); footer.Controls.Add(copy); footer.Controls.Add(close);
+            var footer = new TableLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 3, RowCount = 1, Padding = new Padding(16, 6, 16, 14) };
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var left = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(0) };
+            var right = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(0) };
+            var settings = new FluentButton("Settings") { Margin = new Padding(0) };
+            var update = new FluentButton("Check for updates");
+            var version = new Label { Text = Updater.CurrentVersion, ForeColor = Theme.Muted, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(14, 0, 0, 0) };
+            var copy = new FluentButton("Copy text") { Margin = new Padding(0) };
+            var close = new FluentButton("Close");
+            close.SetAccent(true, Theme.Accent(JobMode.Copy));
+            left.Controls.Add(settings); left.Controls.Add(update);
+            right.Controls.Add(copy); right.Controls.Add(close);
+            footer.Controls.Add(left, 0, 0);
+            footer.Controls.Add(version, 1, 0);
+            footer.Controls.Add(right, 2, 0);
             settings.Click += (s, e) => { using (var f = new SettingsForm()) f.ShowDialog(this); };
             update.Click += (s, e) => Updater.CheckAndUpdate(this);
             Controls.Add(footer);
             close.Click += (s, e) => Close();
             copy.Click += (s, e) => { try { Clipboard.SetText(text.Text); } catch { } };
             CancelButton = close;
+            // don't open with all the text selected; start with focus on Close
+            Shown += (s, e) => { text.SelectionStart = 0; text.SelectionLength = 0; close.Focus(); };
         }
     }
 }
