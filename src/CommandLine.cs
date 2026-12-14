@@ -77,7 +77,8 @@ namespace Rc
 
     public class ParsedArgs
     {
-        public string Command = "job";      // job | help | register | unregister
+        public string Command = "job";      // job | help | register | unregister | update
+        public bool Quiet;                  // -quiet: no message boxes for -register / -unregister (used by install.cmd)
         public JobSpec Job;
         public string Error;
         public List<string> TempFiles = new List<string>();   // list files to delete after reading
@@ -139,6 +140,7 @@ namespace Rc
             var r = new ParsedArgs();
             var job = new JobSpec();
             bool modeSet = false, optionsEnded = false;
+            string command = null;
             var paths = new List<string>();
 
             for (int i = 0; i < args.Count; i++)
@@ -190,9 +192,11 @@ namespace Rc
                                 if (t == "auto" || t == "symlink" || t == "hard" || t == "junction") { job.LinkType = t; break; }
                             }
                             r.Error = "-type must be auto, symlink, hard or junction."; return r;
-                        case "help": case "h": case "?": r.Command = "help"; return r;
-                        case "register": r.Command = "register"; return r;
-                        case "unregister": r.Command = "unregister"; return r;
+                        case "help": case "h": case "?": command = "help"; break;
+                        case "register": command = "register"; break;
+                        case "unregister": command = "unregister"; break;
+                        case "update": command = "update"; break;
+                        case "quiet": r.Quiet = true; break;
                         default: r.Error = "Unknown option: " + a; return r;
                     }
                     continue;
@@ -200,6 +204,7 @@ namespace Rc
                 paths.Add(NormalizePath(a));
             }
 
+            if (command != null) { r.Command = command; return r; }
             if (!modeSet) { r.Command = "help"; return r; }
             if (!job.Pick && job.Destination.Length == 0) { r.Error = "No destination folder given. Use e.g.  rc.exe -" + job.Mode.ToString().ToLowerInvariant() + " \"D:\\Target\" <files>   or  -pick  to choose one."; return r; }
             job.Paths = paths.Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -224,8 +229,9 @@ namespace Rc
   Backup options:  -mx 0..9  (compression, default 5)   -notest   -zip
   Link options:    -type auto|symlink|hard|junction  (asks when not given)
 
-  rc.exe -register     add ""RC Copy / RC Move"" to the right-drag menu
+  rc.exe -register     add ""RC Copy / RC Move"" to the right-drag menu  (-quiet: no message)
   rc.exe -unregister   remove it again
+  rc.exe -update       download and install the newest release from GitHub
 
   Send To example - shortcut target:   ""C:\Tools\rc\rc.exe"" -copy ""\\server\movies\""
   (Explorer adds the selected files at the end.)

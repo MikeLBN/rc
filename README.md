@@ -4,9 +4,16 @@
 
 Native Windows only: C# on .NET Framework 4.8 (built into Windows 10/11), compiled with Windows' own compiler; the shell handler is a small C++ DLL. The window uses the standard Windows controls (rounded Windows 11 buttons and progress bars, command links, Segoe UI Variable) and follows light/dark mode. No console window, nothing to install except 7-Zip for backups.
 
-## Get it
+## Install
 
-Download `rc.zip` from **Releases** (every build is published there), unzip it anywhere, e.g. `C:\Tools\rc\`.
+1. Download `rc.zip` from **Releases** and unzip it.
+2. Double-click **`install.cmd`**. It copies rc to `%LOCALAPPDATA%\Programs\rc`, adds **RC Copy** / **RC Move** to the right-drag menu and offers to restart Explorer. To install somewhere else, run it from a command prompt with the folder: `install.cmd "C:\Tools\rc"`.
+
+No admin rights needed - everything is per user.
+
+**Update:** run `rc.exe -update`, or open rc's help window (start `rc.exe` without arguments) and click **Check for updates**. It downloads the newest release, replaces the files in place - even while Explorer is using the right-drag menu - and offers to restart Explorer so the new menu is loaded.
+
+**Uninstall:** double-click **`uninstall.cmd`** in the install folder. It removes the right-drag menu, offers to restart Explorer (needed before `rc-shell.dll` can be deleted), deletes the folder and asks whether to keep your settings and logs.
 
 ## Command line
 
@@ -30,20 +37,22 @@ Create shortcuts in `shell:sendto` - Explorer adds the selected files at the end
 
 | Shortcut name | Target |
 |---|---|
-| Copy to Movies | `"C:\Tools\rc\rc.exe" -copy "\\server\movies\"` |
-| Move to Series | `"C:\Tools\rc\rc.exe" -move "\\server\series\"` |
-| Copy to... | `"C:\Tools\rc\rc.exe" -copy ?` |
-| Backup | `"C:\Tools\rc\rc.exe" -backup "\\server\backups\%COMPUTERNAME%"` |
-| Create links in... | `"C:\Tools\rc\rc.exe" -link ?` |
+| Copy to Movies | `"%LOCALAPPDATA%\Programs\rc\rc.exe" -copy "\\server\movies\"` |
+| Move to Series | `"%LOCALAPPDATA%\Programs\rc\rc.exe" -move "\\server\series\"` |
+| Copy to... | `"%LOCALAPPDATA%\Programs\rc\rc.exe" -copy ?` |
+| Backup | `"%LOCALAPPDATA%\Programs\rc\rc.exe" -backup "\\server\backups\%COMPUTERNAME%"` |
+| Create links in... | `"%LOCALAPPDATA%\Programs\rc\rc.exe" -link ?` |
 
 ### Right-drag menu
 
+`install.cmd` sets it up. By hand:
+
 ```
-rc.exe -register      adds "RC Copy" / "RC Move" (current user, no admin)
+rc.exe -register      adds "RC Copy" / "RC Move" (current user, no admin; -quiet: no message)
 rc.exe -unregister    removes them
 ```
 
-`rc-shell.dll` must stay next to `rc.exe`; run `-register` again if you move them. Explorer keeps the DLL loaded, so to replace or delete it, run `-unregister`, then sign out or restart Explorer.
+`rc-shell.dll` must stay next to `rc.exe`; run `-register` again if you move them. Explorer keeps the DLL loaded until it restarts.
 
 ## The window
 
@@ -63,3 +72,7 @@ Settings, logs (`logs\yyyy-MM-dd.log`) and the queue live in `%LOCALAPPDATA%\rc`
 `build.bat` builds `rc.exe` and the tests with `csc.exe` from .NET Framework; `rc-shell.dll` needs the Microsoft C++ compiler (run it from a *x64 Native Tools Command Prompt for VS*). `build.bat test` also runs the tests.
 
 GitHub Actions builds both on every push to `main`, runs the tests - including real robocopy, 7-Zip and mklink jobs on Windows - and publishes `rc.zip` as a new release.
+
+## Credits
+
+rc was written by Claude, Anthropic's AI model, directed by MikeLBN: he set the requirements, tried each version and steered every change; Claude wrote the code, tests and build.

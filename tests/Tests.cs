@@ -63,6 +63,9 @@ static class Tests
         r = P(""); Eq("help", r.Command, "parse: empty -> help");
         r = P("-copy -mx 5 D:\\a"); Check(r.Error != null, "parse: missing destination -> error");
         r = P("-register"); Eq("register", r.Command, "parse: -register");
+        r = P("-register -quiet"); Check(r.Command == "register" && r.Quiet, "parse: -register -quiet");
+        r = P("-unregister -quiet"); Check(r.Command == "unregister" && r.Quiet, "parse: -unregister -quiet");
+        r = P("-update"); Eq("update", r.Command, "parse: -update");
         r = P("-frobnicate"); Check(r.Error != null, "parse: unknown option -> error");
 
         r = P("-backup \"%TEMP%\" -mx 9 -notest -zip D:\\a");

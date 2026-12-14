@@ -5,3 +5,4 @@
 *.bat text eol=crlf
 *.md text eol=crlf
 *.ico binary
+*.cmd text eol=crlf

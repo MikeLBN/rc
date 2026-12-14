@@ -264,7 +264,10 @@ namespace Rc
             var footer = new Panel { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(16, 6, 16, 12) };
             var close = new NativeButton("Close") { Dock = DockStyle.Right, AutoSize = false, Width = 90 };
             var copy = new NativeButton("Copy text") { Dock = DockStyle.Right, AutoSize = false, Width = 100 };
-            footer.Controls.Add(copy); footer.Controls.Add(close);
+            var update = new NativeButton("Check for updates") { Dock = DockStyle.Left, AutoSize = false, Width = 150, Margin = new Padding(0) };
+            var version = new Label { Dock = DockStyle.Fill, Text = "   " + Updater.CurrentVersion, ForeColor = Theme.Muted, TextAlign = ContentAlignment.MiddleLeft };
+            footer.Controls.Add(version); footer.Controls.Add(update); footer.Controls.Add(copy); footer.Controls.Add(close);
+            update.Click += (s, e) => Updater.CheckAndUpdate(this);
             Controls.Add(footer);
             close.Click += (s, e) => Close();
             copy.Click += (s, e) => { try { Clipboard.SetText(text.Text); } catch { } };

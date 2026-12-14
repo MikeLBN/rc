@@ -17,6 +17,7 @@ namespace Rc
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Theme.Init();
+            Updater.CleanupOldFiles();
 
             var parsed = CommandLine.Parse(CommandLine.CurrentArgs());
             foreach (var f in parsed.TempFiles) { try { File.Delete(f); } catch { } }
@@ -25,8 +26,9 @@ namespace Rc
             switch (parsed.Command)
             {
                 case "help": Application.Run(new HelpForm(null)); return 0;
-                case "register": return ShellRegistration.Register(true) ? 0 : 1;
-                case "unregister": return ShellRegistration.Unregister(true) ? 0 : 1;
+                case "register": return ShellRegistration.Register(!parsed.Quiet) ? 0 : 1;
+                case "unregister": return ShellRegistration.Unregister(!parsed.Quiet) ? 0 : 1;
+                case "update": Updater.CheckAndUpdate(null); return 0;
             }
 
             var job = parsed.Job;
@@ -86,6 +88,15 @@ namespace Rc
         static readonly string[] Targets = { "Directory", "Drive" };   // same places as 7-Zip uses
 
         public static string DllPath { get { return Path.Combine(AppPaths.ExeDir, "rc-shell.dll"); } }
+
+        public static bool IsRegistered
+        {
+            get
+            {
+                try { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Classes\CLSID\" + Clsid + @"\InprocServer32")) return k != null; }
+                catch { return false; }
+            }
+        }
 
         public static bool Register(bool showMessage)
         {

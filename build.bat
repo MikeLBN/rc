@@ -12,7 +12,8 @@ if not exist build mkdir build
 
 echo Building rc.exe ...
 "%CSC%" /nologo /target:winexe /optimize+ /platform:anycpu /out:build\rc.exe /win32icon:src\rc.ico ^
-  /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll src\*.cs
+  /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^
+  /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll src\*.cs
 if errorlevel 1 exit /b 1
 
 echo Building Tests.exe ...
