@@ -11,7 +11,7 @@ if not exist "%CSC%" set "CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.ex
 if not exist build mkdir build
 
 echo Building rc.exe ...
-"%CSC%" /nologo /target:winexe /optimize+ /platform:anycpu /out:build\rc.exe /win32icon:src\rc.ico ^
+"%CSC%" /nologo /target:winexe /optimize+ /platform:anycpu /out:build\rc.exe /win32icon:src\rc.ico /win32manifest:src\rc.manifest ^
   /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^
   /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll src\*.cs
 if errorlevel 1 exit /b 1

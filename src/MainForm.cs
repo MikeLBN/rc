@@ -24,8 +24,8 @@ namespace Rc
         TableLayoutPanel root;
         readonly ToolTip tip = new ToolTip();
         LogView log;
-        NativeButton openBtn, pauseBtn, closeBtn;
-        CheckBox closeOnDoneBox, onTopBox;
+        FluentButton openBtn, pauseBtn, closeBtn;
+        ToggleSwitch closeOnDoneBox, onTopBox;
         System.Windows.Forms.Timer timer;
         readonly TaskbarProgress taskbar = new TaskbarProgress();
 
@@ -111,17 +111,17 @@ namespace Rc
 
             // toggles
             var toggles = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(0, 8, 0, 0), Margin = new Padding(0), BackColor = Theme.Back };
-            closeOnDoneBox = new CheckBox { Text = "Close when done", AutoSize = true, ForeColor = Theme.Text, Margin = new Padding(2, 0, 22, 0), Checked = Settings.GetBool("CloseOnDone", false) };
-            onTopBox = new CheckBox { Text = "Keep on top", AutoSize = true, ForeColor = Theme.Text, Margin = new Padding(0), Checked = Settings.GetBool("OnTop", false) };
+            closeOnDoneBox = new ToggleSwitch("Close when done", Settings.GetBool("CloseOnDone", false)) { AutoSize = true, Margin = new Padding(2, 0, 26, 0), ForeColor = Theme.Text };
+            onTopBox = new ToggleSwitch("Keep on top", Settings.GetBool("OnTop", false)) { AutoSize = true, Margin = new Padding(0), ForeColor = Theme.Text };
             toggles.Controls.Add(closeOnDoneBox); toggles.Controls.Add(onTopBox);
             root.Controls.Add(toggles, 0, 4);
 
             // footer
             var footer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 10, 0, 0), BackColor = Theme.Back };
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = Theme.Back };
-            openBtn = new NativeButton("Open destination") { Margin = new Padding(0) };
-            pauseBtn = new NativeButton("Pause") { Visible = false };
-            closeBtn = new NativeButton("Cancel");
+            openBtn = new FluentButton("Open destination") { Margin = new Padding(0) };
+            pauseBtn = new FluentButton("Pause") { Visible = false };
+            closeBtn = new FluentButton("Cancel");
             buttons.Controls.Add(openBtn); buttons.Controls.Add(pauseBtn); buttons.Controls.Add(closeBtn);
             resultLbl = new Label { Dock = DockStyle.Fill, Font = Theme.Semi(9f), TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, AutoEllipsis = true, Padding = new Padding(0, 0, 8, 0) };
             footer.Controls.Add(resultLbl); footer.Controls.Add(buttons);
@@ -219,6 +219,7 @@ namespace Rc
             var accent = Theme.Accent(j.Mode);
             Icon = Theme.MakeIcon(j.Mode);
             bar.SetColor(accent); fileBar.SetColor(accent);
+            closeOnDoneBox.Accent = accent; onTopBox.Accent = accent; closeOnDoneBox.Invalidate(); onTopBox.Invalidate();
             graph.Accent = accent;
             speedLbl.ForeColor = accent;
             string verb = j.Mode == JobMode.Copy ? "Copying" : j.Mode == JobMode.Move ? "Moving" : j.Mode == JobMode.Backup ? "Backing up" : "Creating links";
@@ -252,7 +253,7 @@ namespace Rc
             bar.Value = 0; pctLbl.Text = "0%";
             ShowFileCard(false);
             graph.Clear();
-            closeBtn.Text = "Cancel"; closeBtn.Enabled = true; AcceptButton = null;
+            closeBtn.Text = "Cancel"; closeBtn.SetAccent(false, Theme.Accent(j.Mode)); closeBtn.Enabled = true; AcceptButton = null;
             bar.SetState(BarState.Normal); fileBar.SetState(BarState.Normal);
             pauseBtn.Text = "Pause"; pauseBtn.Enabled = true; pauseBtn.Visible = true;
             paused = false; suspended = null; closeAt = -1;
@@ -294,7 +295,7 @@ namespace Rc
             ShowFileCard(false);
             pauseBtn.Visible = false;
             paused = false; suspended = null;
-            closeBtn.Text = "Close"; closeBtn.Enabled = true; AcceptButton = closeBtn; closeBtn.Focus();
+            closeBtn.Text = "Close"; closeBtn.SetAccent(true, Theme.Accent(spec.Mode)); closeBtn.Enabled = true; AcceptButton = closeBtn; closeBtn.Focus();
             Text = phase + " - " + WindowTitle(spec);
             if (closeOnDoneBox.Checked && st.Result == "ok" && bad == 0 && (!useQueue || JobQueue.Files().Length == 0))
                 closeAt = clock.Elapsed.TotalSeconds + 4;

@@ -37,14 +37,16 @@ namespace Rc
         }
     }
 
+    /// <summary>Settings, laid out like Windows 11 Settings: cards with a description and the control on the right.</summary>
     public class SettingsForm : ThemedForm
     {
-        readonly CheckBox mCopy, mMove, mLink, mBackup, mSub, bTest, bTime, wClose, wTop;
-        readonly ComboBox bLevel, bFormat, lType, wTheme;
+        readonly ToggleSwitch mCopy, mMove, mLink, mBackup, mSub, bTest, bTime, wClose, wTop;
+        readonly FluentDropdown bLevel, bFormat, lType, wTheme;
+        readonly FlowLayoutPanel list;
         static readonly int[] Levels = { 0, 1, 3, 5, 7, 9 };
         static readonly string[] LevelNames = { "Store (no compression)", "Fastest", "Fast", "Normal", "Maximum", "Ultra" };
         static readonly string[] LinkTypes = { "ask", "auto", "symlink", "hard", "junction" };
-        static readonly string[] LinkNames = { "Ask each time", "Automatic", "Symbolic link", "Hard link (files, same drive)", "Junction (folders, local)" };
+        static readonly string[] LinkNames = { "Ask each time", "Automatic", "Symbolic link", "Hard link", "Junction" };
         static readonly string[] Themes = { "system", "light", "dark" };
         static readonly string[] ThemeNames = { "Same as Windows", "Light", "Dark" };
 
@@ -55,78 +57,84 @@ namespace Rc
             AutoScaleMode = AutoScaleMode.Dpi;
             Font = Theme.UI(9.75f);
             Text = "rc - Settings";
-            ClientSize = new Size(560, 640);
-            FormBorderStyle = FormBorderStyle.FixedDialog;
+            ClientSize = new Size(640, 720);
+            MinimumSize = new Size(520, 480);
             MaximizeBox = false; MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             Icon = Theme.MakeIcon(JobMode.Copy);
 
-            var root = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(20, 14, 20, 8), AutoScroll = true };
+            list = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(24, 8, 24, 16) };
+            Theme.DarkControl(list);
 
-            root.Controls.Add(Heading("Right-drag menu"));
-            mCopy = Check("RC Copy", MenuSettings.Get("MenuCopy"));
-            mMove = Check("RC Move", MenuSettings.Get("MenuMove"));
-            mLink = Check("RC Link  - create links to the dragged items", MenuSettings.Get("MenuLink"));
-            mBackup = Check("RC Backup  - 7-Zip the dragged items into the folder", MenuSettings.Get("MenuBackup"));
-            mSub = Check("Group them in an \"rc\" submenu", MenuSettings.Get("MenuSubmenu"));
-            foreach (var c in new Control[] { mCopy, mMove, mLink, mBackup, mSub }) root.Controls.Add(c);
-            root.Controls.Add(Note(ShellRegistration.IsRegistered ? "Changes show the next time you right-drag." : "The right-drag menu is not registered - run install.cmd or  rc.exe -register."));
+            list.Controls.Add(new Label { Text = "Settings", Font = Theme.Semi(17f), AutoSize = true, Margin = new Padding(0, 6, 0, 2), UseMnemonic = false });
 
-            root.Controls.Add(Heading("Backup"));
+            Heading("Right-drag menu");
+            mCopy = Row("RC Copy", "Copy the dragged items into the folder", MenuSettings.Get("MenuCopy"));
+            mMove = Row("RC Move", "Move them there (the originals are removed after copying)", MenuSettings.Get("MenuMove"));
+            mLink = Row("RC Link", "Create links to them in the folder", MenuSettings.Get("MenuLink"));
+            mBackup = Row("RC Backup", "7-Zip each of them into the folder", MenuSettings.Get("MenuBackup"));
+            mSub = Row("Group in a submenu", "rc  >  Copy here, Move here, Link here, Back up here", MenuSettings.Get("MenuSubmenu"));
+            if (!ShellRegistration.IsRegistered)
+                list.Controls.Add(new Label { Text = "The right-drag menu isn't installed - run install.cmd or  rc.exe -register.", ForeColor = Theme.Amber, AutoSize = true, Margin = new Padding(4, 2, 0, 0), UseMnemonic = false });
+
+            Heading("Backup");
             int lvl = Settings.GetInt("Backup.Compression", 5);
-            bLevel = Combo("Compression", LevelNames, Math.Max(0, Array.IndexOf(Levels, Array.Find(Levels, x => x >= lvl))), root);
-            bFormat = Combo("Archive format", new[] { "7z", "zip" }, Settings.Get("Backup.Format", "7z") == "zip" ? 1 : 0, root);
-            bTest = Check("Test each archive after creating it", Settings.GetBool("Backup.Test", true));
-            bTime = Check("Always add the time to the name (Name_yyyy-MM-dd_HHmm)", Settings.GetBool("Backup.TimeInName", false));
-            root.Controls.Add(bTest); root.Controls.Add(bTime);
+            int li = Array.IndexOf(Levels, Array.Find(Levels, x => x >= lvl));
+            bLevel = Choice("Compression", "Higher is smaller but slower", LevelNames, li < 0 ? 3 : li);
+            bFormat = Choice("Archive format", "7z is smaller; zip opens anywhere", new[] { "7z", "zip" }, Settings.Get("Backup.Format", "7z") == "zip" ? 1 : 0);
+            bTest = Row("Test each archive", "Check the archive right after creating it", Settings.GetBool("Backup.Test", true));
+            bTime = Row("Time in the name", "Always Name_yyyy-MM-dd_HHmm (otherwise only when the date is taken)", Settings.GetBool("Backup.TimeInName", false));
 
-            root.Controls.Add(Heading("Links"));
-            lType = Combo("Link type", LinkNames, Math.Max(0, Array.IndexOf(LinkTypes, Settings.Get("Link.Type", "ask"))), root);
+            Heading("Links");
+            lType = Choice("Link type", "Used by RC Link and  rc.exe -link", LinkNames, Math.Max(0, Array.IndexOf(LinkTypes, Settings.Get("Link.Type", "ask"))));
 
-            root.Controls.Add(Heading("Window"));
-            wTheme = Combo("Theme", ThemeNames, Math.Max(0, Array.IndexOf(Themes, Settings.Get("Theme", "system"))), root);
-            wClose = Check("Close when done", Settings.GetBool("CloseOnDone", false));
-            wTop = Check("Keep on top", Settings.GetBool("OnTop", false));
-            root.Controls.Add(wClose); root.Controls.Add(wTop);
+            Heading("Window");
+            wTheme = Choice("Theme", "Takes effect the next time rc opens", ThemeNames, Math.Max(0, Array.IndexOf(Themes, Settings.Get("Theme", "system"))));
+            wClose = Row("Close when done", "Close the window a few seconds after everything succeeded", Settings.GetBool("CloseOnDone", false));
+            wTop = Row("Keep on top", "Keep the progress window above other windows", Settings.GetBool("OnTop", false));
 
-            var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, Height = 56, Padding = new Padding(20, 8, 20, 12) };
-            var cancel = new NativeButton("Cancel");
-            var ok = new NativeButton("Save");
-            footer.Controls.Add(cancel); footer.Controls.Add(ok);
-            Controls.Add(root);
+            var footer = new Panel { Dock = DockStyle.Bottom, Height = 60, Padding = new Padding(24, 12, 24, 16) };
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false };
+            var ok = new FluentButton("Save") { Margin = new Padding(0) };
+            ok.SetAccent(true, Theme.Accent(JobMode.Copy));
+            var cancel = new FluentButton("Cancel");
+            buttons.Controls.Add(ok); buttons.Controls.Add(cancel);
+            footer.Controls.Add(buttons);
+            Controls.Add(list);
             Controls.Add(footer);
             AcceptButton = ok; CancelButton = cancel;
             ok.Click += (s, e) => { Save(); DialogResult = DialogResult.OK; };
             cancel.Click += (s, e) => DialogResult = DialogResult.Cancel;
+            list.Resize += (s, e) => FitWidths();
             ResumeLayout(false);
+            FitWidths();
         }
 
-        static Label Heading(string text)
+        void FitWidths()
         {
-            return new Label { Text = text, Font = Theme.Semi(11.25f), AutoSize = true, Margin = new Padding(0, 12, 0, 6), UseMnemonic = false };
+            int w = list.ClientSize.Width - list.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth;
+            foreach (Control c in list.Controls) if (c is Card) c.Width = Math.Max(200, w);
         }
 
-        static Label Note(string text)
+        void Heading(string text)
         {
-            return new Label { Text = text, ForeColor = Theme.Muted, Font = Theme.UI(8.25f), AutoSize = true, Margin = new Padding(20, 0, 0, 4), UseMnemonic = false };
+            list.Controls.Add(new Label { Text = text, Font = Theme.Semi(10.5f), AutoSize = true, Margin = new Padding(2, 18, 0, 8), UseMnemonic = false });
         }
 
-        static CheckBox Check(string text, bool on)
+        ToggleSwitch Row(string title, string desc, bool on)
         {
-            return new CheckBox { Text = text, Checked = on, AutoSize = true, Margin = new Padding(2, 2, 0, 2), ForeColor = Theme.Text, UseMnemonic = false };
+            var t = new ToggleSwitch("", on) { ShowLabel = false, AutoSize = true };
+            t.Size = t.GetPreferredSize(Size.Empty);
+            list.Controls.Add(new SettingCard(title, desc, t));
+            return t;
         }
 
-        static ComboBox Combo(string label, string[] items, int selected, Control parent)
+        FluentDropdown Choice(string title, string desc, string[] items, int selected)
         {
-            var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 2, 0, 4) };
-            row.Controls.Add(new Label { Text = label, Width = 140, TextAlign = ContentAlignment.MiddleLeft, Height = 28, UseMnemonic = false });
-            var cb = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300, FlatStyle = FlatStyle.System };
-            cb.Items.AddRange(items);
-            cb.SelectedIndex = Math.Max(0, Math.Min(items.Length - 1, selected));
-            Theme.DarkControl(cb);
-            row.Controls.Add(cb);
-            parent.Controls.Add(row);
-            return cb;
+            var d = new FluentDropdown(items, selected) { Font = Font };
+            d.Size = new Size(Math.Max(170, d.GetPreferredSize(Size.Empty).Width), d.GetPreferredSize(Size.Empty).Height);
+            list.Controls.Add(new SettingCard(title, desc, d));
+            return d;
         }
 
         void Save()

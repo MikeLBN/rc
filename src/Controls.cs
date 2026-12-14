@@ -371,48 +371,6 @@ namespace Rc
         protected override void Dispose(bool disposing) { if (disposing) bold.Dispose(); base.Dispose(disposing); }
     }
 
-    /// <summary>The native Windows push button (rounded on Windows 11, dark in dark mode).</summary>
-    public class NativeButton : Button
-    {
-        public NativeButton(string text)
-        {
-            Text = text;
-            FlatStyle = FlatStyle.System;
-            UseVisualStyleBackColor = true;
-            AutoSize = true;
-            AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            Padding = new Padding(10, 0, 10, 0);
-            Margin = new Padding(8, 0, 0, 0);
-            MinimumSize = new Size(96, 30);
-            Theme.DarkControl(this);
-        }
-    }
-
-    /// <summary>Native command link (big option button with a note), as in Windows' own Replace/Skip dialog.</summary>
-    public class CommandLink : Button
-    {
-        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-        static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, string l);
-        readonly string note;
-        public CommandLink(string text, string note)
-        {
-            Text = text;
-            this.note = note;
-            FlatStyle = FlatStyle.System;
-            UseVisualStyleBackColor = true;
-            Theme.DarkControl(this);
-        }
-        protected override CreateParams CreateParams
-        {
-            get { var cp = base.CreateParams; cp.Style |= 0x0000000E; return cp; }   // BS_COMMANDLINK
-        }
-        protected override void OnHandleCreated(EventArgs e)
-        {
-            base.OnHandleCreated(e);
-            SendMessage(Handle, 0x1609, IntPtr.Zero, note);                       // BCM_SETNOTE
-        }
-    }
-
     /// <summary>Label that never wraps and shows "..." when the text is too long.</summary>
     public class LineLabel : Label
     {

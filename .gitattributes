@@ -6,3 +6,4 @@
 *.md text eol=crlf
 *.ico binary
 *.cmd text eol=crlf
+*.manifest text eol=crlf

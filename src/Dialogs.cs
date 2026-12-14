@@ -12,9 +12,9 @@ namespace Rc
     {
         public ConflictChoice Choice = new ConflictChoice();
         readonly ListView list;
-        readonly CheckBox allBox;
+        readonly FluentCheck allBox;
         readonly Label countLbl;
-        readonly NativeButton customBtn;
+        readonly FluentButton customBtn;
         bool bulk;
 
         public ConflictDialog(List<Conflict> items, JobMode mode)
@@ -34,7 +34,7 @@ namespace Rc
 
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(20, 14, 20, 16) };
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 186));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 200));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
 
@@ -77,15 +77,16 @@ namespace Rc
                 s1.ForeColor = s2.ForeColor = Theme.Text; s1.BackColor = s2.BackColor = Theme.Card;
                 list.Items.Add(it);
             }
-            allBox = new CheckBox { Dock = DockStyle.Top, Text = "Or decide for each file - ticked files are replaced:", Checked = true, Height = 28, BackColor = Theme.Card, ForeColor = Theme.Text };
+            allBox = new FluentCheck("Or decide for each file - ticked files are replaced:", true) { Dock = DockStyle.Top, Height = 30, BackColor = Theme.Card, ForeColor = Theme.Text };
             listCard.Controls.Add(list);
             listCard.Controls.Add(allBox);
             root.Controls.Add(listCard, 0, 2);
 
             var footer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 12, 0, 0) };
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false };
-            customBtn = new NativeButton("Replace selected") { Margin = new Padding(0) };
-            var cancelBtn = new NativeButton("Cancel");
+            customBtn = new FluentButton("Replace selected") { Margin = new Padding(0) };
+            customBtn.SetAccent(true, Theme.Accent(mode));
+            var cancelBtn = new FluentButton("Cancel");
             buttons.Controls.Add(customBtn); buttons.Controls.Add(cancelBtn);
             countLbl = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, TextAlign = ContentAlignment.MiddleLeft };
             footer.Controls.Add(countLbl); footer.Controls.Add(buttons);
@@ -115,9 +116,9 @@ namespace Rc
             UpdateCount();
         }
 
-        Button Option(string title, string note, string action)
+        Control Option(string title, string note, string action)
         {
-            var b = new CommandLink(title, note) { Height = 58, Width = 700, Margin = new Padding(0, 0, 0, 2) };
+            var b = new OptionCard(title, note) { Height = 58, Width = 700, Margin = new Padding(0, 0, 0, 6), Font = Font };
             b.Click += (s, e) => { Choice = new ConflictChoice { Action = action }; DialogResult = DialogResult.OK; };
             return b;
         }
@@ -142,7 +143,7 @@ namespace Rc
             Font = Theme.UI(9.75f);
             BackColor = Theme.Back;
             Text = "Create links";
-            ClientSize = new Size(500, 430);
+            ClientSize = new Size(580, 410);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false; MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -153,33 +154,27 @@ namespace Rc
             if (files > 0) what.Add(files + " file(s)");
             if (dirs > 0) what.Add(dirs + " folder(s)");
             var title = new Label { Text = "Create links", Font = Theme.Semi(13.5f), Location = new Point(20, 14), AutoSize = true };
-            var info = new Label { Text = "Links to " + string.Join(" and ", what) + " will be created in\r\n" + dest, ForeColor = Theme.Muted, Location = new Point(20, 46), Size = new Size(460, 40), AutoEllipsis = true, UseMnemonic = false };
+            var info = new Label { Text = "Links to " + string.Join(" and ", what) + " will be created in\r\n" + dest, ForeColor = Theme.Muted, Location = new Point(20, 46), Size = new Size(540, 40), AutoEllipsis = true, UseMnemonic = false };
             Controls.Add(title); Controls.Add(info);
 
-            var card = new Card { Location = new Point(20, 92), Size = new Size(460, 270) };
-            Controls.Add(card);
             var options = new[]
             {
-                new[] { "auto", "Automatic (recommended)", "Symbolic link. If Windows doesn't allow it: hard link for files, junction for folders." },
-                new[] { "symlink", "Symbolic link", "Files and folders, any drive, network paths. Needs Developer Mode or admin (asks once)." },
-                new[] { "hard", "Hard link", "Files only, same drive only. A second name for the same file." },
-                new[] { "junction", "Junction", "Folders only, local drives only." }
+                new[] { "auto", "Automatic (recommended)", "Symbolic link; if Windows doesn't allow it: hard link for files, junction for folders" },
+                new[] { "symlink", "Symbolic link", "Files and folders, any drive, network paths - needs Developer Mode or admin (asks once)" },
+                new[] { "hard", "Hard link", "Files only, same drive only - a second name for the same file" },
+                new[] { "junction", "Junction", "Folders only, local drives only" }
             };
-            var radios = new List<RadioButton>();
-            int y = 12;
+            int y = 92;
             foreach (var o in options)
             {
-                var rb = new RadioButton { Text = o[1], Font = Theme.Semi(9.75f), Location = new Point(14, y), AutoSize = true, Tag = o[0], BackColor = Theme.Card, ForeColor = Theme.Text, Checked = o[0] == "auto" };
-                var d = new Label { Text = o[2], ForeColor = Theme.Muted, Font = Theme.UI(8.25f), Location = new Point(32, y + 22), Size = new Size(410, 34), BackColor = Theme.Card };
-                card.Controls.Add(rb); card.Controls.Add(d);
-                radios.Add(rb);
-                y += 63;
+                var card = new OptionCard(o[1], o[2]) { Location = new Point(20, y), Size = new Size(540, 58), Tag = o[0], Font = Font };
+                card.Click += (s, e) => { Result = (string)((Control)s).Tag; DialogResult = DialogResult.OK; };
+                Controls.Add(card);
+                y += 64;
             }
-            var ok = new NativeButton("Create links") { Location = new Point(270, 378), AutoSize = false, Size = new Size(110, 34) };
-            var cancel = new NativeButton("Cancel") { Location = new Point(390, 378), AutoSize = false, Size = new Size(90, 34) };
-            Controls.Add(ok); Controls.Add(cancel);
-            AcceptButton = ok; CancelButton = cancel;
-            ok.Click += (s, e) => { Result = (string)radios.First(r => r.Checked).Tag; DialogResult = DialogResult.OK; };
+            var cancel = new FluentButton("Cancel") { Location = new Point(470, 362), AutoSize = false, Size = new Size(90, 32) };
+            Controls.Add(cancel);
+            CancelButton = cancel;
             cancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; };
             ResumeLayout(false);
         }
@@ -262,10 +257,10 @@ namespace Rc
                 Controls.Add(err);
             }
             var footer = new Panel { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(16, 6, 16, 12) };
-            var close = new NativeButton("Close") { Dock = DockStyle.Right, AutoSize = false, Width = 90 };
-            var copy = new NativeButton("Copy text") { Dock = DockStyle.Right, AutoSize = false, Width = 100 };
-            var update = new NativeButton("Check for updates") { Dock = DockStyle.Left, AutoSize = false, Width = 150, Margin = new Padding(0) };
-            var settings = new NativeButton("Settings") { Dock = DockStyle.Left, AutoSize = false, Width = 100, Margin = new Padding(0) };
+            var close = new FluentButton("Close") { Dock = DockStyle.Right, AutoSize = false, Width = 90 };
+            var copy = new FluentButton("Copy text") { Dock = DockStyle.Right, AutoSize = false, Width = 100 };
+            var update = new FluentButton("Check for updates") { Dock = DockStyle.Left, AutoSize = false, Width = 150, Margin = new Padding(0) };
+            var settings = new FluentButton("Settings") { Dock = DockStyle.Left, AutoSize = false, Width = 100, Margin = new Padding(0) };
             var version = new Label { Dock = DockStyle.Fill, Text = "   " + Updater.CurrentVersion, ForeColor = Theme.Muted, TextAlign = ContentAlignment.MiddleLeft };
             footer.Controls.Add(version); footer.Controls.Add(update); footer.Controls.Add(settings); footer.Controls.Add(copy); footer.Controls.Add(close);
             settings.Click += (s, e) => { using (var f = new SettingsForm()) f.ShowDialog(this); };
