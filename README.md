@@ -6,6 +6,16 @@ Native Windows only: C# on .NET Framework 4.8 (built into Windows 10/11), compil
 
 ## Install
 
+**One line** - paste into a Command Prompt (`cmd`); it downloads the latest release and runs its installer:
+
+```
+cd /d "%TEMP%" && curl -fsSL -o rc.zip https://github.com/MikeLBN/rc/releases/latest/download/rc.zip && (rd /s /q rc-setup 2>nul & mkdir rc-setup) && tar -xf rc.zip -C rc-setup && rc-setup\install.cmd
+```
+
+(`curl` and `tar` are built into Windows 10 and 11. The same line also updates an existing install.)
+
+**Or by hand:**
+
 1. Download `rc.zip` from **Releases** and unzip it.
 2. Double-click **`install.cmd`**. It copies rc to `%LOCALAPPDATA%\Programs\rc`, adds the right-drag menu and an **rc** Start menu entry, and offers to restart Explorer. To install somewhere else, run it from a command prompt with the folder: `install.cmd "C:\Tools\rc"`.
 
