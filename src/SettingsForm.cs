@@ -93,7 +93,7 @@ namespace Rc
             wClose = Row("Close when done", "Close the window a few seconds after everything succeeded", Settings.GetBool("CloseOnDone", false));
             wTop = Row("Keep on top", "Keep the progress window above other windows", Settings.GetBool("OnTop", false));
 
-            var footer = new Panel { Dock = DockStyle.Bottom, Height = 60, Padding = new Padding(24, 12, 24, 16) };
+            var footer = new Panel { Dock = DockStyle.Bottom, Height = 64, Padding = new Padding(24, 12, 24, 16) };
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false };
             var ok = new FluentButton("Save") { Margin = new Padding(0) };
             ok.SetAccent(true, Theme.Accent(JobMode.Copy));
@@ -106,6 +106,7 @@ namespace Rc
             ok.Click += (s, e) => { Save(); DialogResult = DialogResult.OK; };
             cancel.Click += (s, e) => DialogResult = DialogResult.Cancel;
             list.Resize += (s, e) => FitWidths();
+            Load += (s, e) => { footer.Height = ok.GetPreferredSize(Size.Empty).Height + footer.Padding.Vertical; FitWidths(); };
             ResumeLayout(false);
             FitWidths();
         }
@@ -123,8 +124,7 @@ namespace Rc
 
         ToggleSwitch Row(string title, string desc, bool on)
         {
-            var t = new ToggleSwitch("", on) { ShowLabel = false, AutoSize = true };
-            t.Size = t.GetPreferredSize(Size.Empty);
+            var t = new ToggleSwitch("", on) { ShowLabel = false, AutoSize = true, Font = Font };
             list.Controls.Add(new SettingCard(title, desc, t));
             return t;
         }

@@ -135,7 +135,10 @@ namespace Rc
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(BackColor);
-            float h = (float)Math.Round(Font.Height * 1.45), w = h * 2f, y = (Height - h) / 2f;
+            float h = (float)Math.Round(Font.Height * 1.45);
+            if (!ShowLabel) h = Math.Min(h, (Width - 2) / 2f);
+            h = Math.Min(h, Height - 2);
+            float w = h * 2f, y = (Height - h) / 2f;
             var track = new RectangleF(1, y, w - 2, h - 1);
             if (on)
             {
@@ -363,25 +366,40 @@ namespace Rc
     /// <summary>One row of the Settings window: title and description on the left, a control on the right.</summary>
     public class SettingCard : Card
     {
+        readonly bool hasDesc;
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            Height = Padding.Vertical + (int)(Font.Height * (hasDesc ? 2.6 : 1.9));
+        }
         public SettingCard(string title, string description, Control control)
         {
             Padding = new Padding(16, 10, 16, 10);
             Margin = new Padding(0, 0, 0, 4);
-            Height = string.IsNullOrEmpty(description) ? 52 : 64;
+            hasDesc = !string.IsNullOrEmpty(description);
+            Height = hasDesc ? 64 : 52;
             var text = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Card };
-            var t = new Label { Text = title, Dock = DockStyle.Top, Height = 22, UseMnemonic = false, BackColor = Theme.Card, ForeColor = Theme.Text, TextAlign = ContentAlignment.BottomLeft };
+            var t = new Label { Text = title, Dock = DockStyle.Top, AutoSize = true, UseMnemonic = false, BackColor = Theme.Card, ForeColor = Theme.Text };
             if (!string.IsNullOrEmpty(description))
             {
-                var d = new Label { Text = description, Dock = DockStyle.Top, Height = 20, UseMnemonic = false, BackColor = Theme.Card, ForeColor = Theme.Muted, Font = Theme.UI(8.25f) };
+                var d = new Label { Text = description, Dock = DockStyle.Top, AutoSize = true, UseMnemonic = false, BackColor = Theme.Card, ForeColor = Theme.Muted, Font = Theme.UI(8.25f) };
                 text.Controls.Add(d);
             }
-            else t.Height = 32;
+            else Padding = new Padding(16, 15, 16, 10);
             text.Controls.Add(t);
-            var holder = new Panel { Dock = DockStyle.Right, Width = Math.Max(60, Math.Max(control.Width, control.PreferredSize.Width) + 2), BackColor = Theme.Card };
-            control.Anchor = AnchorStyles.Right;
+            var holder = new Panel { Dock = DockStyle.Right, Width = 60, BackColor = Theme.Card };
             control.BackColor = Theme.Card;
             holder.Controls.Add(control);
-            holder.Resize += (s, e) => control.Location = new Point(holder.Width - control.Width, (holder.Height - control.Height) / 2);
+            // lay out from the control's real size - it changes once the window's font and DPI scaling apply
+            EventHandler place = (s, e) =>
+            {
+                int w = control.Width + 4;
+                if (holder.Width != w) holder.Width = w;
+                control.Location = new Point(holder.Width - control.Width - 2, Math.Max(0, (holder.Height - control.Height) / 2));
+            };
+            control.SizeChanged += place;
+            holder.Resize += place;
+            holder.Layout += (s, e) => place(s, e);
             Controls.Add(text);
             Controls.Add(holder);
         }
