@@ -53,6 +53,8 @@ namespace Rc
 
         public static bool GetBool(string key, bool def) { return Get(key, def ? "1" : "0") == "1"; }
 
+        public static int GetInt(string key, int def) { int v; return int.TryParse(Get(key, def.ToString()), out v) ? v : def; }
+
         public static void Set(string key, string value)
         {
             lock (Gate)

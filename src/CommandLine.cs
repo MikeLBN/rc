@@ -22,6 +22,20 @@ namespace Rc
         public bool Test = true;             // backup: test archive after creating
         public string ArchiveType = "7z";    // backup: 7z | zip
         public string LinkType = "";         // link: auto | symlink | hard | junction ("" = ask)
+        public bool TimeInName;              // backup: always Name_yyyy-MM-dd_HHmm
+
+        /// <summary>A job with the defaults from the Settings window (command-line options override them).</summary>
+        public static JobSpec WithDefaults()
+        {
+            var j = new JobSpec();
+            j.Compression = Math.Max(0, Math.Min(9, Settings.GetInt("Backup.Compression", 5)));
+            j.Test = Settings.GetBool("Backup.Test", true);
+            j.ArchiveType = Settings.Get("Backup.Format", "7z") == "zip" ? "zip" : "7z";
+            j.TimeInName = Settings.GetBool("Backup.TimeInName", false);
+            string lt = Settings.Get("Link.Type", "ask");
+            j.LinkType = lt == "auto" || lt == "symlink" || lt == "hard" || lt == "junction" ? lt : "";
+            return j;
+        }
 
         public string Verb { get { return Mode == JobMode.Copy ? "Copy" : Mode == JobMode.Move ? "Move" : Mode == JobMode.Backup ? "Back up" : "Link"; } }
 
@@ -47,6 +61,7 @@ namespace Rc
             sb.Append("test=").Append(Test ? "1" : "0").Append('\n');
             sb.Append("archive=").Append(ArchiveType).Append('\n');
             sb.Append("linktype=").Append(LinkType).Append('\n');
+            sb.Append("time=").Append(TimeInName ? "1" : "0").Append('\n');
             foreach (var p in Paths) sb.Append("path=").Append(p).Append('\n');
             return sb.ToString();
         }
@@ -68,6 +83,7 @@ namespace Rc
                     case "test": j.Test = v == "1"; break;
                     case "archive": j.ArchiveType = v; break;
                     case "linktype": j.LinkType = v; break;
+                    case "time": j.TimeInName = v == "1"; break;
                     case "path": j.Paths.Add(v); break;
                 }
             }
@@ -77,7 +93,7 @@ namespace Rc
 
     public class ParsedArgs
     {
-        public string Command = "job";      // job | help | register | unregister | update
+        public string Command = "job";      // job | help | register | unregister | update | settings
         public bool Quiet;                  // -quiet: no message boxes for -register / -unregister (used by install.cmd)
         public JobSpec Job;
         public string Error;
@@ -138,7 +154,7 @@ namespace Rc
         public static ParsedArgs Parse(IList<string> args)
         {
             var r = new ParsedArgs();
-            var job = new JobSpec();
+            var job = JobSpec.WithDefaults();
             bool modeSet = false, optionsEnded = false;
             string command = null;
             var paths = new List<string>();
@@ -190,12 +206,17 @@ namespace Rc
                             {
                                 string t = args[++i].ToLowerInvariant();
                                 if (t == "auto" || t == "symlink" || t == "hard" || t == "junction") { job.LinkType = t; break; }
+                                if (t == "ask") { job.LinkType = ""; break; }
                             }
-                            r.Error = "-type must be auto, symlink, hard or junction."; return r;
+                            r.Error = "-type must be ask, auto, symlink, hard or junction."; return r;
                         case "help": case "h": case "?": command = "help"; break;
                         case "register": command = "register"; break;
                         case "unregister": command = "unregister"; break;
                         case "update": command = "update"; break;
+                        case "settings": command = "settings"; break;
+                        case "test": job.Test = true; break;
+                        case "7z": job.ArchiveType = "7z"; break;
+                        case "time": job.TimeInName = true; break;
                         case "quiet": r.Quiet = true; break;
                         default: r.Error = "Unknown option: " + a; return r;
                     }
@@ -226,12 +247,14 @@ namespace Rc
             or  ?  /  -pick  to choose the folder with the Windows folder picker.
   @list     read the items from a text file (one per line)
 
-  Backup options:  -mx 0..9  (compression, default 5)   -notest   -zip
-  Link options:    -type auto|symlink|hard|junction  (asks when not given)
+  Backup options:  -mx 0..9  (compression)   -test / -notest   -7z / -zip   -time  (add the time to the name)
+  Link options:    -type ask|auto|symlink|hard|junction
+  Defaults for these come from the Settings window; options given here override them.
 
   rc.exe -register     add ""RC Copy / RC Move"" to the right-drag menu  (-quiet: no message)
   rc.exe -unregister   remove it again
   rc.exe -update       download and install the newest release from GitHub
+  rc.exe -settings     right-drag menu, backup, link and window settings
 
   Send To example - shortcut target:   ""C:\Tools\rc\rc.exe"" -copy ""\\server\movies\""
   (Explorer adds the selected files at the end.)

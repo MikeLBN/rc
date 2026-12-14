@@ -29,6 +29,7 @@ namespace Rc
                 case "register": return ShellRegistration.Register(!parsed.Quiet) ? 0 : 1;
                 case "unregister": return ShellRegistration.Unregister(!parsed.Quiet) ? 0 : 1;
                 case "update": Updater.CheckAndUpdate(null); return 0;
+                case "settings": using (var f = new SettingsForm()) f.ShowDialog(); return 0;
             }
 
             var job = parsed.Job;
@@ -119,8 +120,9 @@ namespace Rc
                 using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved"))
                     k.SetValue(Clsid, Name);
                 Native.SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);   // SHCNE_ASSOCCHANGED
+                StartMenuShortcut(true);
                 if (showMessage)
-                    MessageBox.Show("Right-drag files onto a folder: the menu now has\r\n\r\n    RC Copy\r\n    RC Move\r\n\r\n" +
+                    MessageBox.Show("Right-drag files onto a folder: the menu now has\r\n\r\n    RC Copy, RC Move, RC Link, RC Backup\r\n    (choose which in rc's Settings)\r\n\r\n" +
                                     "It uses rc.exe from:\r\n" + AppPaths.ExeDir + "\r\n\r\nIf you move rc.exe and rc-shell.dll, run  rc.exe -register  again.",
                                     "rc - right-drag menu added", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return true;
@@ -132,6 +134,26 @@ namespace Rc
             }
         }
 
+        /// <summary>Start menu entry "rc" (opens rc's main window: help, Settings, Check for updates).</summary>
+        static void StartMenuShortcut(bool create)
+        {
+            string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "rc.lnk");
+            try
+            {
+                if (!create) { if (File.Exists(lnk)) File.Delete(lnk); return; }
+                var type = Type.GetTypeFromProgID("WScript.Shell");
+                object shell = Activator.CreateInstance(type);
+                object sc = type.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { lnk });
+                var st = sc.GetType();
+                string exe = Path.Combine(AppPaths.ExeDir, "rc.exe");
+                st.InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { exe });
+                st.InvokeMember("WorkingDirectory", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { AppPaths.ExeDir });
+                st.InvokeMember("Description", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { "rc - settings, help and updates" });
+                st.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, sc, null);
+            }
+            catch { }
+        }
+
         public static bool Unregister(bool showMessage)
         {
             try
@@ -141,6 +163,8 @@ namespace Rc
                 using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved", true))
                     if (k != null) k.DeleteValue(Clsid, false);
                 Native.SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
+                StartMenuShortcut(false);
+                MenuSettings.Remove();
                 if (showMessage)
                     MessageBox.Show("The right-drag menu entries were removed.\r\n\r\nExplorer may keep rc-shell.dll loaded until you sign out or restart Explorer - only then can the file be deleted.",
                                     "rc", MessageBoxButtons.OK, MessageBoxIcon.Information);

@@ -27,7 +27,7 @@ if errorlevel 1 (
 ) else (
   echo Building rc-shell.dll ...
   cl /nologo /O2 /EHsc /LD /MT /DUNICODE /D_UNICODE /Fobuild\ shell\rcshell.cpp /Fe:build\rc-shell.dll ^
-     /link /DEF:shell\rcshell.def shell32.lib ole32.lib user32.lib
+     /link /DEF:shell\rcshell.def shell32.lib ole32.lib user32.lib advapi32.lib
   if errorlevel 1 exit /b 1
   del /q build\rc-shell.exp build\rc-shell.lib build\rcshell.obj 2>nul
 )

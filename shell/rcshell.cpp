@@ -1,4 +1,5 @@
-// rc-shell.dll - Explorer right-drag handler: adds "RC Copy" and "RC Move".
+// rc-shell.dll - Explorer right-drag handler: adds "RC Copy", "RC Move", "RC Link" and "RC Backup".
+// Which entries appear (and whether they sit in an "rc" submenu) is set in rc.exe -settings (HKCU\Software\rc).
 //
 // Deliberately tiny: it only reads the dropped items and the target folder, writes them to a
 // list file and starts rc.exe (which must sit next to this DLL). All work happens in rc.exe,
@@ -26,6 +27,22 @@ static const CLSID CLSID_RcDrag = { 0x487c69cc, 0x7126, 0x45ca, { 0xb5, 0x40, 0x
 static HINSTANCE g_module = nullptr;
 static LONG g_objects = 0;
 static LONG g_locks = 0;
+
+struct Entry { const wchar_t* flat; const wchar_t* sub; const wchar_t* mode; const wchar_t* setting; const wchar_t* help; const wchar_t* verb; };
+static const Entry kEntries[] = {
+    { L"RC Copy",   L"Copy here",    L"-copy",   L"MenuCopy",   L"Copy here with rc.exe (robocopy)",            L"rccopy" },
+    { L"RC Move",   L"Move here",    L"-move",   L"MenuMove",   L"Move here with rc.exe (robocopy)",            L"rcmove" },
+    { L"RC Link",   L"Link here",    L"-link",   L"MenuLink",   L"Create links here with rc.exe",               L"rclink" },
+    { L"RC Backup", L"Back up here", L"-backup", L"MenuBackup", L"7-Zip the items into this folder with rc.exe", L"rcbackup" },
+};
+static const UINT kCount = sizeof(kEntries) / sizeof(kEntries[0]);
+
+static bool Setting(const wchar_t* name, bool def)
+{
+    DWORD v = 0, size = sizeof(v);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\rc", name, RRF_RT_REG_DWORD, nullptr, &v, &size) != ERROR_SUCCESS) return def;
+    return v != 0;
+}
 
 static std::wstring ModuleDir()
 {
@@ -97,28 +114,50 @@ public:
     }
 
     // IContextMenu
+    // menu ids: idFirst + 0..3 = the entries, idFirst + 4 = the "rc" submenu itself
     STDMETHODIMP QueryContextMenu(HMENU menu, UINT index, UINT idFirst, UINT idLast, UINT flags) override
     {
-        if ((flags & CMF_DEFAULTONLY) || idFirst + 1 > idLast) return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, 0);
-        InsertMenuW(menu, index, MF_BYPOSITION | MF_STRING, idFirst + 0, L"RC Copy");
-        InsertMenuW(menu, index + 1, MF_BYPOSITION | MF_STRING, idFirst + 1, L"RC Move");
-        return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, 2);
+        if ((flags & CMF_DEFAULTONLY) || idFirst + kCount > idLast) return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, 0);
+        bool on[kCount];
+        UINT shown = 0;
+        for (UINT i = 0; i < kCount; i++) { on[i] = Setting(kEntries[i].setting, true); if (on[i]) shown++; }
+        if (shown == 0) return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, 0);
+
+        if (Setting(L"MenuSubmenu", false))
+        {
+            HMENU sub = CreatePopupMenu();
+            if (!sub) return E_OUTOFMEMORY;
+            for (UINT i = 0; i < kCount; i++)
+                if (on[i]) AppendMenuW(sub, MF_STRING, idFirst + i, kEntries[i].sub);
+            MENUITEMINFOW mii = {};
+            mii.cbSize = sizeof(mii);
+            mii.fMask = MIIM_SUBMENU | MIIM_STRING | MIIM_ID;
+            mii.wID = idFirst + kCount;
+            mii.hSubMenu = sub;
+            mii.dwTypeData = const_cast<LPWSTR>(L"rc");
+            InsertMenuItemW(menu, index, TRUE, &mii);
+            return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, kCount + 1);
+        }
+        UINT pos = index;
+        for (UINT i = 0; i < kCount; i++)
+            if (on[i]) InsertMenuW(menu, pos++, MF_BYPOSITION | MF_STRING, idFirst + i, kEntries[i].flat);
+        return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, kCount);
     }
 
     STDMETHODIMP InvokeCommand(LPCMINVOKECOMMANDINFO info) override
     {
         if (!info || HIWORD(info->lpVerb) != 0) return E_INVALIDARG;     // only our own menu ids
         UINT id = LOWORD(info->lpVerb);
-        if (id > 1) return E_INVALIDARG;
-        return Launch(id == 0 ? L"-copy" : L"-move");
+        if (id >= kCount) return E_INVALIDARG;
+        return Launch(kEntries[id].mode);
     }
 
     STDMETHODIMP GetCommandString(UINT_PTR id, UINT type, UINT*, LPSTR name, UINT cch) override
     {
-        if (id > 1 || !name || cch == 0) return E_INVALIDARG;
+        if (id >= kCount || !name || cch == 0) return E_INVALIDARG;
         const wchar_t* text = nullptr;
-        if (type == GCS_HELPTEXTW) text = id == 0 ? L"Copy here with rc.exe (robocopy)" : L"Move here with rc.exe (robocopy)";
-        else if (type == GCS_VERBW) text = id == 0 ? L"rccopy" : L"rcmove";
+        if (type == GCS_HELPTEXTW) text = kEntries[id].help;
+        else if (type == GCS_VERBW) text = kEntries[id].verb;
         if (!text) return E_NOTIMPL;
         lstrcpynW((LPWSTR)name, text, (int)cch);
         return S_OK;

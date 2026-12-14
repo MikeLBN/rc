@@ -73,6 +73,9 @@ static class Tests
         Check(r.Job != null && !r.Job.Destination.Contains("%"), "parse: environment variables expanded");
         r = P("-link D:\\links -type hard D:\\a"); Eq("hard", r.Job.LinkType, "parse: link type");
         r = P("-link D:\\links -type weird D:\\a"); Check(r.Error != null, "parse: bad link type -> error");
+        r = P("-link D:\\links -type ask D:\\a"); Eq("", r.Job.LinkType, "parse: link type ask");
+        r = P("-backup D:\\b -time -7z -test D:\\a"); Check(r.Job.TimeInName && r.Job.ArchiveType == "7z" && r.Job.Test, "parse: -time -7z -test");
+        r = P("-settings"); Eq("settings", r.Command, "parse: -settings");
 
         Eq("C:\\", CommandLine.NormalizePath("C:"), "normalize: C: -> C:\\");
         Eq("D:\\", CommandLine.NormalizePath("D:\\"), "normalize: root kept");
@@ -87,11 +90,11 @@ static class Tests
         Eq("E:\\", r.Job.Destination, "parse: drive root destination");
         File.Delete(list);
 
-        var j = new JobSpec { Mode = JobMode.Backup, Destination = "\\\\s\\b", Compression = 7, Test = false, ArchiveType = "zip", LinkType = "" };
+        var j = new JobSpec { Mode = JobMode.Backup, Destination = "\\\\s\\b", Compression = 7, Test = false, ArchiveType = "zip", LinkType = "", TimeInName = true };
         j.Paths.Add("D:\\x=y"); j.Paths.Add("D:\\Zażółć");
         var j2 = JobSpec.Deserialize(j.Serialize());
         Check(j2.Mode == JobMode.Backup && j2.Destination == "\\\\s\\b" && j2.Compression == 7 && !j2.Test && j2.ArchiveType == "zip"
-              && j2.Paths.SequenceEqual(j.Paths), "queue: job round trip");
+              && j2.TimeInName && j2.Paths.SequenceEqual(j.Paths), "queue: job round trip");
         Eq("Back up 2 items to b", j.Label(), "queue: label");
     }
 
@@ -196,6 +199,9 @@ static class Tests
             Check(Directory.GetFiles(bdir, "Show_*.7z").Length == 1, "backup: archive created");
             st = RunJob(Spec(JobMode.Backup, bdir, src), null);
             Check(Directory.GetFiles(bdir, "Show_*.7z").Length == 2, "backup: second archive gets a new name");
+            var zs = Spec(JobMode.Backup, bdir, src); zs.ArchiveType = "zip"; zs.TimeInName = true; zs.Compression = 1;
+            st = RunJob(zs, null);
+            Check(st.Result == "ok" && Directory.GetFiles(bdir, "Show_*_*.zip").Length == 1, "backup: zip with time in the name");
         }
         else Console.WriteLine("(backup tests skipped - 7-Zip not installed)");
 

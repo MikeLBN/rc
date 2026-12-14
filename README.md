@@ -1,13 +1,13 @@
 # rc
 
-`rc.exe` copies, moves, backs up and links files with a fast progress window - robocopy, 7-Zip and mklink underneath. `rc-shell.dll` adds **RC Copy** / **RC Move** to Explorer's right-drag menu.
+`rc.exe` copies, moves, backs up and links files with a fast progress window - robocopy, 7-Zip and mklink underneath. `rc-shell.dll` adds **RC Copy**, **RC Move**, **RC Link** and **RC Backup** to Explorer's right-drag menu.
 
 Native Windows only: C# on .NET Framework 4.8 (built into Windows 10/11), compiled with Windows' own compiler; the shell handler is a small C++ DLL. The window uses the standard Windows controls (rounded Windows 11 buttons and progress bars, command links, Segoe UI Variable) and follows light/dark mode. No console window, nothing to install except 7-Zip for backups.
 
 ## Install
 
 1. Download `rc.zip` from **Releases** and unzip it.
-2. Double-click **`install.cmd`**. It copies rc to `%LOCALAPPDATA%\Programs\rc`, adds **RC Copy** / **RC Move** to the right-drag menu and offers to restart Explorer. To install somewhere else, run it from a command prompt with the folder: `install.cmd "C:\Tools\rc"`.
+2. Double-click **`install.cmd`**. It copies rc to `%LOCALAPPDATA%\Programs\rc`, adds the right-drag menu and an **rc** Start menu entry, and offers to restart Explorer. To install somewhere else, run it from a command prompt with the folder: `install.cmd "C:\Tools\rc"`.
 
 No admin rights needed - everything is per user.
 
@@ -27,8 +27,9 @@ rc.exe -link   <folder> <files/folders...>    create links in <folder>
 - `<folder>` can be `"D:\Target"`, `"\\server\share\"` or `"//server/share/"` - a trailing backslash is fine. Environment variables work (`%COMPUTERNAME%`).
 - Use `?` or `-pick` instead of a folder to choose it with the Windows folder picker (it remembers the last one).
 - `@list.txt` reads the items from a file, one per line.
-- Backup: `-mx 0..9` compression (default 5), `-notest`, `-zip`.
-- Links: `-type auto|symlink|hard|junction` (asks when not given).
+- Backup: `-mx 0..9` compression, `-test` / `-notest`, `-7z` / `-zip`, `-time` (add the time to the name).
+- Links: `-type ask|auto|symlink|hard|junction`.
+- Defaults for these come from the **Settings** window; options on the command line override them.
 - `rc.exe` alone shows the help.
 
 ### Send To
@@ -45,14 +46,25 @@ Create shortcuts in `shell:sendto` - Explorer adds the selected files at the end
 
 ### Right-drag menu
 
-`install.cmd` sets it up. By hand:
+Right-drag files or folders onto a folder:
 
-```
-rc.exe -register      adds "RC Copy" / "RC Move" (current user, no admin; -quiet: no message)
-rc.exe -unregister    removes them
-```
+| Entry | Does |
+|---|---|
+| **RC Copy** | copies them there |
+| **RC Move** | moves them there |
+| **RC Link** | creates links to them there (link type from Settings) |
+| **RC Backup** | 7-Zips each of them into that folder as `Name_yyyy-MM-dd.7z` (options from Settings) |
 
-`rc-shell.dll` must stay next to `rc.exe`; run `-register` again if you move them. Explorer keeps the DLL loaded until it restarts.
+`install.cmd` sets it up; by hand: `rc.exe -register` (`-quiet`: no message) and `rc.exe -unregister`. `rc-shell.dll` must stay next to `rc.exe`; run `-register` again if you move them. Explorer keeps the DLL loaded until it restarts.
+
+### Settings
+
+Start menu **rc** (or `rc.exe` without arguments) > **Settings**, or `rc.exe -settings`:
+
+- **Right-drag menu** - which of RC Copy / Move / Link / Backup appear, optionally grouped in an **rc** submenu
+- **Backup** - compression (store to ultra), 7z or zip, test each archive, always add the time to the name
+- **Links** - ask each time, automatic, symbolic link, hard link or junction
+- **Window** - theme (same as Windows, light, dark), close when done, keep on top
 
 ## The window
 

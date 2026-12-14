@@ -99,7 +99,8 @@ namespace Rc
                 if (S.Cancel) { cancelled = true; break; }
                 idx++;
                 string d = date.ToString("yyyy-MM-dd"), tm = date.ToString("HHmm"), ext = Spec.ArchiveType == "zip" ? "zip" : "7z";
-                string archive = Path.Combine(dir, string.Format("{0}_{1}.{2}", it.Name, d, ext));
+                string archive = Spec.TimeInName ? Path.Combine(dir, string.Format("{0}_{1}_{2}.{3}", it.Name, d, tm, ext))
+                                                 : Path.Combine(dir, string.Format("{0}_{1}.{2}", it.Name, d, ext));
                 if (File.Exists(archive)) archive = Path.Combine(dir, string.Format("{0}_{1}_{2}.{3}", it.Name, d, tm, ext));
                 for (int k = 2; File.Exists(archive); k++) archive = Path.Combine(dir, string.Format("{0}_{1}_{2}_{3}.{4}", it.Name, d, tm, k, ext));
                 string leaf = Path.GetFileName(archive);
