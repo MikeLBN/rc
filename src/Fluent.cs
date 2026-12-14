@@ -369,45 +369,51 @@ namespace Rc
         }
     }
 
-    /// <summary>One row of the Settings window: title and description on the left, a control on the right.</summary>
+    /// <summary>One row of the Settings window: title and description on the left (centred vertically as a block),
+    /// a control on the right (centred too).</summary>
     public class SettingCard : Card
     {
-        readonly bool hasDesc;
-        protected override void OnFontChanged(EventArgs e)
+        readonly Label title, desc;
+        readonly Control control;
+
+        public SettingCard(string titleText, string description, Control control)
         {
-            base.OnFontChanged(e);
-            Height = Padding.Vertical + (int)(Font.Height * (hasDesc ? 2.6 : 1.9));
-        }
-        public SettingCard(string title, string description, Control control)
-        {
-            Padding = new Padding(16, 10, 16, 10);
+            this.control = control;
             Margin = new Padding(0, 0, 0, 4);
-            hasDesc = !string.IsNullOrEmpty(description);
-            Height = hasDesc ? 64 : 52;
-            var text = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Card };
-            var t = new Label { Text = title, Dock = DockStyle.Top, AutoSize = true, UseMnemonic = false, BackColor = Theme.Card, ForeColor = Theme.Text };
+            title = new Label { Text = titleText, AutoSize = true, UseMnemonic = false, BackColor = Theme.Card, ForeColor = Theme.Text, Padding = Padding.Empty, Margin = Padding.Empty };
+            Controls.Add(title);
             if (!string.IsNullOrEmpty(description))
             {
-                var d = new Label { Text = description, Dock = DockStyle.Top, AutoSize = true, UseMnemonic = false, BackColor = Theme.Card, ForeColor = Theme.Muted, Font = Theme.UI(8.25f) };
-                text.Controls.Add(d);
+                desc = new Label { Text = description, AutoSize = true, UseMnemonic = false, BackColor = Theme.Card, ForeColor = Theme.Muted, Font = Theme.UI(8.25f), Padding = Padding.Empty, Margin = Padding.Empty };
+                Controls.Add(desc);
             }
-            else Padding = new Padding(16, 15, 16, 10);
-            text.Controls.Add(t);
-            var holder = new Panel { Dock = DockStyle.Right, Width = 60, BackColor = Theme.Card };
             control.BackColor = Theme.Card;
-            holder.Controls.Add(control);
-            // lay out from the control's real size - it changes once the window's font and DPI scaling apply
-            EventHandler place = (s, e) =>
-            {
-                int w = control.Width + 4;
-                if (holder.Width != w) holder.Width = w;
-                control.Location = new Point(holder.Width - control.Width - 2, Math.Max(0, (holder.Height - control.Height) / 2));
-            };
-            control.SizeChanged += place;
-            holder.Resize += place;
-            holder.Layout += (s, e) => place(s, e);
-            Controls.Add(text);
-            Controls.Add(holder);
+            Controls.Add(control);
+            control.SizeChanged += (s, e) => PerformLayout();
+            UpdateHeight();
+        }
+
+        int Sc(int px) { using (var g = CreateGraphics()) return (int)Math.Round(px * g.DpiX / 96f); }
+
+        void UpdateHeight()
+        {
+            int text = title.PreferredHeight + (desc != null ? desc.PreferredHeight + Sc(1) : 0);
+            Height = Math.Max(Math.Max(text, control.Height) + Sc(24), Sc(desc != null ? 68 : 56));
+        }
+
+        protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); UpdateHeight(); }
+
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);
+            if (title == null) return;
+            int pad = Sc(16);
+            control.Location = new Point(Width - pad - control.Width, (Height - control.Height) / 2);
+            int th = title.PreferredHeight, dh = desc != null ? desc.PreferredHeight : 0, gap = desc != null ? Sc(1) : 0;
+            int y = (Height - (th + gap + dh)) / 2;
+            int maxW = Math.Max(10, control.Left - pad - Sc(12));
+            title.AutoSize = false; title.Bounds = new Rectangle(pad, y, maxW, th); title.AutoEllipsis = true;
+            if (desc != null) { desc.AutoSize = false; desc.Bounds = new Rectangle(pad, y + th + gap, maxW, dh); desc.AutoEllipsis = true; }
         }
     }
 }

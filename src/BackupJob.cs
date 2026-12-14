@@ -113,7 +113,7 @@ namespace Rc
                 foreach (var src in sources) lines.Add(src.EndsWith("\\") ? src + "*" : src);
                 File.WriteAllLines(listFile, lines, new UTF8Encoding(false));
 
-                int code = Run7z(string.Format("a -t{0} -mx={1} -mmt=on -ssw -scsUTF-8 {2} -- {3} @{4}", ext, Spec.Compression, common, Q(archive), Q(listFile)),
+                int code = Run7z(string.Format("a -t{0} -mx={1} -mmt=on -ssw -scsUTF-8 {2} {3} {4}", ext, Spec.Compression, common, Q(archive), Q("@" + listFile)),
                                  "Compressing", it, 0, wC);
                 if (S.Cancel)
                 {
