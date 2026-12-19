@@ -85,7 +85,7 @@ Setup adds it; by hand: `rc.exe -register` (`-quiet`: no message) and `rc.exe -u
 
 ## The shelf
 
-Start menu **rc** (or `rc.exe` on its own) opens the shelf: drag files and folders onto it - as many drops as you like, from different folders. Once something is on it, choose **Copy to…**, **Move to…**, **Archive to…** or **Create links in…** (you pick the folder), or one of your **Send To favorites**. rc then runs it for everything on the shelf in its usual progress window (or queues it) and the shelf empties. The x on a row takes that item off; **Clear** empties it. **Keep on top** keeps the shelf above Explorer while you collect. **Settings** and **Command-line help** are at the bottom.
+Start menu **rc** (or `rc.exe` on its own) opens the shelf: drag files and folders onto it - as many drops as you like, from different folders. Once something is on it, choose **Copy to…**, **Move to…**, **Archive to…** or **Create links in…** (you pick the folder), or one of your **Send To favorites**. rc then runs it for everything on the shelf in its usual progress window (or queues it) and the shelf empties. The x on a row takes that item off; **Clear** empties it. **Keep on top** keeps the shelf above Explorer while you collect. **Settings** and **Command-line help** are at the bottom; they take the shelf's place, so there's only one rc window to close, and whatever was on the shelf is still there the next time it opens.
 
 ## The window
 

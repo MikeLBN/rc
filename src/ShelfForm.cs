@@ -194,11 +194,7 @@ namespace Rc
             Footer.Controls.Add(top);
             var settings = AddButton("Settings", false);
             var help = AddButton("Command-line help", false);
-            settings.Click += (s, e) =>
-            {
-                using (var f = new SettingsForm()) f.ShowDialog(this);
-                LoadFavorites(); ShowItems();
-            };
+            settings.Click += (s, e) => SwapTo(new SettingsForm());
             help.Click += (s, e) => ShowHelp();
 
             clear.Click += (s, e) => { items.Clear(); ShowItems(); };
@@ -206,10 +202,43 @@ namespace Rc
 
             HookDrop(this);
             ResumeLayout(false);
+            items.AddRange(LoadSaved());
             ShowItems();
         }
 
-        void ShowHelp() { using (var h = new HelpForm(null)) h.ShowDialog(this); }
+        static string SavedFile { get { return Path.Combine(AppPaths.Data, "shelf.txt"); } }
+
+        /// <summary>What was on the shelf when it was last closed or swapped for Settings.</summary>
+        public static List<string> LoadSaved()
+        {
+            try { if (File.Exists(SavedFile)) return File.ReadAllLines(SavedFile, Encoding.UTF8).Where(l => l.Trim().Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList(); }
+            catch { }
+            return new List<string>();
+        }
+
+        public static void ClearSaved() { try { File.Delete(SavedFile); } catch { } }
+
+        void Save()
+        {
+            try
+            {
+                if (items.Count == 0) ClearSaved();
+                else File.WriteAllLines(SavedFile, items, new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        void ShowHelp() { SwapTo(new HelpForm(null)); }
+
+        /// <summary>Settings and the command-line help replace the shelf, so there's only ever one rc window to close.
+        /// What's on the shelf is kept and comes back the next time the shelf opens.</summary>
+        void SwapTo(Form f)
+        {
+            Save();
+            Hide();
+            using (f) { f.StartPosition = FormStartPosition.Manual; f.Location = Location; f.ShowInTaskbar = true; f.ShowDialog(); }
+            Close();
+        }
 
         void LoadFavorites()
         {
@@ -295,6 +324,7 @@ namespace Rc
             if (files > 0) parts.Add(files + " file" + (files == 1 ? "" : "s"));
             if (dirs > 0) parts.Add(dirs + " folder" + (dirs == 1 ? "" : "s"));
             countLabel.Text = any ? string.Join(" and ", parts) + " on the shelf" : "";
+            Save();
             FitWidths();
             drop.Invalidate(true);
         }

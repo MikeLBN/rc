@@ -222,10 +222,12 @@ static partial class Tests
                 Check(card != null && got == card.Command, "help: clicking an example copies it (" + got + ")");
                 h.Close();
             }
+            ShelfForm.ClearSaved();
             Shot(new ShelfForm(), "shelf-empty-" + suffix, Size.Empty);
             var shelf = new ShelfForm();
             shelf.AddItems(new[] { AppPaths.ExeDir, Path.Combine(AppPaths.ExeDir, "rc.exe"), Path.Combine(AppPaths.ExeDir, "rc.exe"), Path.GetTempPath() });
             Check(shelf.Count == 3, "shelf: dropped items collect, each once");
+            using (var again = new ShelfForm()) Check(again.Count == 3, "shelf: items are kept when the shelf closes (e.g. for Settings) and come back");
             Shot(shelf, "shelf-" + suffix, Size.Empty);
             // a small window: everything must still be reachable by scrolling
             var small = new SettingsForm();
