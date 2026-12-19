@@ -226,6 +226,55 @@ namespace Rc
         }
     }
 
+    /// <summary>Archive options for this one archive (Settings > Archive options: Choose each time).</summary>
+    public class ArchiveOptionsDialog : CardsForm
+    {
+        readonly JobSpec job;
+        readonly FluentDropdown format, level;
+        readonly ToggleSwitch test, time;
+
+        /// <summary>Settings ask for it, and the command line didn't already set the options.</summary>
+        public static bool Wanted(JobSpec job)
+        {
+            return job.Mode == JobMode.Backup && !job.ArchiveOptionsGiven && Settings.GetBool("Backup.Ask", false);
+        }
+
+        public ArchiveOptionsDialog(JobSpec job) : base("rc - Archive", new Size(520, 470))
+        {
+            this.job = job;
+            SuspendLayout();
+            TopMost = true;
+            Icon = Theme.MakeIcon(JobMode.Backup);
+            Title("Archive " + (job.Paths.Count == 1 ? Util.Leaf(job.Paths[0]) : job.Paths.Count + " items"));
+            Note("Into one archive in " + job.Destination);
+            format = new FluentDropdown(new[] { "7z", "zip" }, job.ArchiveType == "zip" ? 1 : 0) { Font = Font };
+            FitDrop(format);
+            List.Controls.Add(new SettingCard("Format", "7z is smaller; zip opens anywhere", format));
+            level = new FluentDropdown(SettingsForm.LevelNames, SettingsForm.LevelIndex(job.Compression)) { Font = Font };
+            FitDrop(level);
+            List.Controls.Add(new SettingCard("Compression", "Higher is smaller but slower", level));
+            test = Row("Test the archive", "Check it right after creating it", job.Test);
+            time = Row("Time in the name", "Name_yyyy-MM-dd_HHmm", job.TimeInName);
+            var ok = AddButton("Archive", true);
+            var cancel = AddButton("Cancel", false);
+            AcceptButton = ok; CancelButton = cancel;
+            ok.Click += (s, e) =>
+            {
+                job.ArchiveType = format.SelectedIndex == 1 ? "zip" : "7z";
+                job.Compression = SettingsForm.Levels[level.SelectedIndex];
+                job.Test = test.Checked;
+                job.TimeInName = time.Checked;
+                DialogResult = DialogResult.OK;
+                Close();
+            };
+            cancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
+            ResumeLayout(false);
+            FitWidths();
+        }
+
+        void FitDrop(FluentDropdown d) { d.Size = new Size(Math.Max(170, d.GetPreferredSize(System.Drawing.Size.Empty).Width), d.GetPreferredSize(System.Drawing.Size.Empty).Height); }
+    }
+
     /// <summary>One example command: click it to copy it. Shows "Copied" for a moment.</summary>
     public class CommandCard : Control
     {
@@ -306,10 +355,10 @@ namespace Rc
             Note("Click an example to copy it. Use rc.exe with its full path if rc isn't on your PATH (Setup can add it). " +
                  "Explorer's Send To adds the selected files at the end, which is how Send To favorites work.");
 
-            Heading("Copy, move, back up, link");
+            Heading("Copy, move, archive, link");
             Example("rc -copy \"D:\\Target\" \"D:\\Film.mkv\" \"D:\\Show\"", "Copy into a folder (folders arrive as subfolders)");
             Example("rc -move \"\\\\server\\movies\\\" \"D:\\Film.mkv\"", "Move: each original is deleted only after it was copied");
-            Example("rc -backup \"\\\\server\\backups\\%COMPUTERNAME%\" \"D:\\Documents\"", "7-Zip everything into ONE archive Name_yyyy-MM-dd.7z, then test it");
+            Example("rc -archive \"\\\\server\\backups\\%COMPUTERNAME%\" \"D:\\Documents\"", "7-Zip everything into ONE archive Name_yyyy-MM-dd.7z, then test it");
             Example("rc -link \"D:\\Links\" \"D:\\Show\"", "Create links to the items in a folder");
 
             Heading("Choosing the folder");
@@ -317,8 +366,8 @@ namespace Rc
             Example("rc -copy \"//server/movies/\" \"D:\\Film.mkv\"", "Forward slashes, a trailing slash and %VARIABLES% are fine");
             Example("rc -copy \"D:\\Target\" @\"D:\\list.txt\"", "@file reads the items from a text file, one per line");
 
-            Heading("Backup and link options");
-            Example("rc -backup \"D:\\Backups\" -mx 9 -zip -time \"D:\\Project\"", "-mx 0..9 compression, -7z or -zip, -test or -notest, -time adds the time to the name");
+            Heading("Archive and link options");
+            Example("rc -archive \"D:\\Archives\" -mx 9 -zip -time \"D:\\Project\"", "-mx 0..9 compression, -7z or -zip, -test or -notest, -time adds the time to the name (then rc never asks)");
             Example("rc -link \"D:\\Links\" -type hard \"D:\\a.txt\"", "-type ask, auto, symlink, hard or junction");
             Note("Without these options rc uses the defaults from Settings.");
 

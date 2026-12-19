@@ -43,7 +43,7 @@ namespace Rc
             var job = parsed.Job;
             if (job.Pick)
             {
-                string title = job.Mode == JobMode.Backup ? "Backup to - choose the folder for the archives"
+                string title = job.Mode == JobMode.Backup ? "Archive to - choose the folder for the archive"
                              : job.Mode == JobMode.Link ? "Create links - choose the folder where the links will be created"
                              : job.Verb + " to - choose the destination folder";
                 string picked = FolderPicker.Pick(title, job.Verb + " here", job.Mode.ToString().ToLowerInvariant());
@@ -60,6 +60,10 @@ namespace Rc
                     job.LinkType = dlg.Result;
                 }
             }
+
+            if (ArchiveOptionsDialog.Wanted(job))
+                using (var dlg = new ArchiveOptionsDialog(job))
+                    if (dlg.ShowDialog() != DialogResult.OK) return 0;
 
             // links are instant - they never wait in the queue
             if (job.Mode == JobMode.Link) { Application.Run(new MainForm(job, false)); return 0; }
@@ -146,7 +150,7 @@ namespace Rc
                 RegisterIn(AppPaths.ExeDir);
                 try { ShellLink.Write(Installer.StartMenuLink, Path.Combine(AppPaths.ExeDir, "rc.exe"), "", AppPaths.ExeDir, "rc - shelf, settings and help"); } catch { }
                 if (showMessage)
-                    MessageBox.Show("Right-drag files onto a folder: the menu now has\r\n\r\n    RC Copy, RC Move, RC Link, RC Backup\r\n    (choose which in rc's Settings)\r\n\r\n" +
+                    MessageBox.Show("Right-drag files onto a folder: the menu now has\r\n\r\n    RC Copy, RC Move, RC Link, RC Archive\r\n    (choose which in rc's Settings)\r\n\r\n" +
                                     "It uses rc.exe from:\r\n" + AppPaths.ExeDir + "\r\n\r\nIf you move rc.exe and rc-shell.dll, run  rc.exe -register  again.",
                                     "rc - right-drag menu added", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return true;

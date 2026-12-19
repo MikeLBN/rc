@@ -23,6 +23,7 @@ namespace Rc
         public string ArchiveType = "7z";    // backup: 7z | zip
         public string LinkType = "";         // link: auto | symlink | hard | junction ("" = ask)
         public bool TimeInName;              // backup: always Name_yyyy-MM-dd_HHmm
+        public bool ArchiveOptionsGiven;     // backup: -mx / -7z / -zip / -test / -notest / -time on the command line (then never ask)
 
         /// <summary>A job with the defaults from the Settings window (command-line options override them).</summary>
         public static JobSpec WithDefaults()
@@ -37,7 +38,7 @@ namespace Rc
             return j;
         }
 
-        public string Verb { get { return Mode == JobMode.Copy ? "Copy" : Mode == JobMode.Move ? "Move" : Mode == JobMode.Backup ? "Back up" : "Link"; } }
+        public string Verb { get { return Mode == JobMode.Copy ? "Copy" : Mode == JobMode.Move ? "Move" : Mode == JobMode.Backup ? "Archive" : "Link"; } }
 
         public string Label()
         {
@@ -46,7 +47,7 @@ namespace Rc
             if (string.IsNullOrEmpty(dest)) dest = Destination;
             switch (Mode)
             {
-                case JobMode.Backup: return "Back up " + items + " to " + dest;
+                case JobMode.Backup: return "Archive " + items + " to " + dest;
                 case JobMode.Link: return "Link " + items + " into " + dest;
                 default: return Verb + " " + items + " to " + dest;
             }
@@ -183,10 +184,10 @@ namespace Rc
                     string o = a.Substring(1).ToLowerInvariant();
                     switch (o)
                     {
-                        case "copy": case "move": case "backup": case "link":
-                            if (modeSet) { r.Error = "Only one of -copy, -move, -backup, -link can be used."; return r; }
+                        case "copy": case "move": case "backup": case "archive": case "link":
+                            if (modeSet) { r.Error = "Only one of -copy, -move, -archive, -link can be used."; return r; }
                             modeSet = true;
-                            job.Mode = o == "copy" ? JobMode.Copy : o == "move" ? JobMode.Move : o == "backup" ? JobMode.Backup : JobMode.Link;
+                            job.Mode = o == "copy" ? JobMode.Copy : o == "move" ? JobMode.Move : o == "backup" || o == "archive" ? JobMode.Backup : JobMode.Link;
                             // the next argument is the destination (or ? / -pick for the folder picker)
                             if (i + 1 < args.Count)
                             {
@@ -198,11 +199,11 @@ namespace Rc
                         case "pick": job.Pick = true; break;
                         case "mx":
                             int mx;
-                            if (i + 1 < args.Count && int.TryParse(args[i + 1], out mx) && mx >= 0 && mx <= 9) { job.Compression = mx; i++; }
+                            if (i + 1 < args.Count && int.TryParse(args[i + 1], out mx) && mx >= 0 && mx <= 9) { job.Compression = mx; job.ArchiveOptionsGiven = true; i++; }
                             else { r.Error = "-mx needs a number from 0 to 9."; return r; }
                             break;
-                        case "notest": job.Test = false; break;
-                        case "zip": job.ArchiveType = "zip"; break;
+                        case "notest": job.Test = false; job.ArchiveOptionsGiven = true; break;
+                        case "zip": job.ArchiveType = "zip"; job.ArchiveOptionsGiven = true; break;
                         case "type":
                             if (i + 1 < args.Count)
                             {
@@ -218,9 +219,9 @@ namespace Rc
                         case "settings": command = "settings"; break;
                         case "setup": case "install": command = "setup"; break;
                         case "uninstall": command = "uninstall"; break;
-                        case "test": job.Test = true; break;
-                        case "7z": job.ArchiveType = "7z"; break;
-                        case "time": job.TimeInName = true; break;
+                        case "test": job.Test = true; job.ArchiveOptionsGiven = true; break;
+                        case "7z": job.ArchiveType = "7z"; job.ArchiveOptionsGiven = true; break;
+                        case "time": job.TimeInName = true; job.ArchiveOptionsGiven = true; break;
                         case "quiet": r.Quiet = true; break;
                         default: r.Error = "Unknown option: " + a; return r;
                     }
@@ -243,7 +244,7 @@ namespace Rc
 
   rc.exe -copy   <folder> <files/folders...>    copy into <folder> (folders as subfolders)
   rc.exe -move   <folder> <files/folders...>    move (source deleted only after a successful copy)
-  rc.exe -backup <folder> <files/folders...>    7-Zip them all into ONE archive <folder>\Name_yyyy-MM-dd.7z
+  rc.exe -archive <folder> <files/folders...>   7-Zip them all into ONE archive <folder>\Name_yyyy-MM-dd.7z  (-backup works too)
   rc.exe -link   <folder> <files/folders...>    create links in <folder>
 
   <folder>  a path like ""D:\Target"", ""\\server\share\"" or ""//server/share/"",
@@ -251,16 +252,16 @@ namespace Rc
             or  ?  /  -pick  to choose the folder with the Windows folder picker.
   @list     read the items from a text file (one per line)
 
-  Backup options:  -mx 0..9  (compression)   -test / -notest   -7z / -zip   -time  (add the time to the name)
+  Archive options: -mx 0..9  (compression)   -test / -notest   -7z / -zip   -time  (add the time to the name)
   Link options:    -type ask|auto|symlink|hard|junction
   Defaults for these come from the Settings window; options given here override them.
 
   rc.exe               Settings (Send To favorites, right-drag menu, defaults);  rc.exe -help: this text
   rc.exe -setup        choose what to install (right-drag menu, Start menu, Send To, PATH, Installed apps)
   rc.exe -uninstall    remove rc
-  rc.exe -settings     Send To favorites, right-drag menu, backup, link and window settings
+  rc.exe -settings     Send To favorites, right-drag menu, archive, link and window settings
   rc.exe -update       download and install the newest release from GitHub
-  rc.exe -register     add RC Copy/Move/Link/Backup to the right-drag menu  (-quiet: no message)
+  rc.exe -register     add RC Copy/Move/Link/Archive to the right-drag menu  (-quiet: no message)
   rc.exe -unregister   remove it again
 
   Send To favorites (Settings > Send To favorites) are shortcuts like

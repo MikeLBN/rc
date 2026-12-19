@@ -45,15 +45,16 @@ namespace Rc
     public class SettingsForm : CardsForm
     {
         readonly ToggleSwitch mCopy, mMove, mLink, mBackup, mSub, bTest, bTime, wClose, wTop;
-        readonly FluentDropdown bLevel, bFormat, lType, wTheme;
+        readonly FluentDropdown bAsk, bLevel, bFormat, lType, wTheme;
         readonly FlowLayoutPanel favPanel;
         readonly Label notRegistered;
         SettingCard installCard;
         readonly string favFolder = Favorites.Folder;
         readonly List<Favorite> originalFavs;
         readonly List<Favorite> favs;
-        static readonly int[] Levels = { 0, 1, 3, 5, 7, 9 };
-        static readonly string[] LevelNames = { "Store (no compression)", "Fastest", "Fast", "Normal", "Maximum", "Ultra" };
+        public static readonly int[] Levels = { 0, 1, 3, 5, 7, 9 };
+        public static readonly string[] LevelNames = { "Store (no compression)", "Fastest", "Fast", "Normal", "Maximum", "Ultra" };
+        public static int LevelIndex(int mx) { int i = Array.IndexOf(Levels, Array.Find(Levels, x => x >= mx)); return i < 0 ? 3 : i; }
         static readonly string[] LinkTypes = { "ask", "auto", "symlink", "hard", "junction" };
         static readonly string[] LinkNames = { "Ask each time", "Automatic", "Symbolic link", "Hard link", "Junction" };
         static readonly string[] Themes = { "system", "light", "dark" };
@@ -67,7 +68,7 @@ namespace Rc
             var docs = new LinkLabel { Text = "Command-line help", AutoSize = true, Font = Font, LinkColor = Theme.Accent(JobMode.Copy), ActiveLinkColor = Theme.Accent(JobMode.Copy),
                                        VisitedLinkColor = Theme.Accent(JobMode.Copy), LinkBehavior = LinkBehavior.HoverUnderline, UseMnemonic = false, BackColor = Theme.Card };
             docs.LinkClicked += (s, e) => { using (var h = new HelpForm(null)) h.ShowDialog(this); };
-            List.Controls.Add(new SettingCard("rc works from the command line too", "Copy, move, back up and link from a terminal or a script", docs));
+            List.Controls.Add(new SettingCard("rc works from the command line too", "Copy, move, archive and link from a terminal or a script", docs));
 
             Heading("Send To favorites");
             Note("Right-click files in Explorer > Send To > a favorite. Windows lists them by name.");
@@ -90,15 +91,14 @@ namespace Rc
             mCopy = Row("RC Copy", "Copy the dragged items into the folder", MenuSettings.Get("MenuCopy"));
             mMove = Row("RC Move", "Move them there (the originals are removed after copying)", MenuSettings.Get("MenuMove"));
             mLink = Row("RC Link", "Create links to them in the folder", MenuSettings.Get("MenuLink"));
-            mBackup = Row("RC Backup", "7-Zip them all into one archive in the folder", MenuSettings.Get("MenuBackup"));
-            mSub = Row("Group in a submenu", "rc  >  Copy here, Move here, Link here, Back up here", MenuSettings.Get("MenuSubmenu"));
+            mBackup = Row("RC Archive", "7-Zip them all into one archive in the folder", MenuSettings.Get("MenuBackup"));
+            mSub = Row("Group in a submenu", "rc  >  Copy here, Move here, Link here, Archive here", MenuSettings.Get("MenuSubmenu"));
             notRegistered = new Label { Text = "The right-drag menu isn't installed - switch it on in Setup (below).", ForeColor = Theme.Amber, AutoSize = true, Margin = new Padding(4, 2, 0, 0), UseMnemonic = false, Visible = !ShellRegistration.IsRegistered };
             List.Controls.Add(notRegistered);
 
-            Heading("Backup");
-            int lvl = Settings.GetInt("Backup.Compression", 5);
-            int li = Array.IndexOf(Levels, Array.Find(Levels, x => x >= lvl));
-            bLevel = Choice("Compression", "Higher is smaller but slower", LevelNames, li < 0 ? 3 : li);
+            Heading("Archive");
+            bAsk = Choice("Archive options", "\"Choose each time\" shows a small window with these before each archive", new[] { "Use these settings", "Choose each time" }, Settings.GetBool("Backup.Ask", false) ? 1 : 0);
+            bLevel = Choice("Compression", "Higher is smaller but slower", LevelNames, LevelIndex(Settings.GetInt("Backup.Compression", 5)));
             bFormat = Choice("Archive format", "7z is smaller; zip opens anywhere", new[] { "7z", "zip" }, Settings.Get("Backup.Format", "7z") == "zip" ? 1 : 0);
             bTest = Row("Test each archive", "Check the archive right after creating it", Settings.GetBool("Backup.Test", true));
             bTime = Row("Time in the name", "Always Name_yyyy-MM-dd_HHmm (otherwise only when the date is taken)", Settings.GetBool("Backup.TimeInName", false));
@@ -213,6 +213,7 @@ namespace Rc
             MenuSettings.Set("MenuLink", mLink.Checked);
             MenuSettings.Set("MenuBackup", mBackup.Checked);
             MenuSettings.Set("MenuSubmenu", mSub.Checked);
+            Settings.SetBool("Backup.Ask", bAsk.SelectedIndex == 1);
             Settings.Set("Backup.Compression", Levels[bLevel.SelectedIndex].ToString());
             Settings.Set("Backup.Format", bFormat.SelectedIndex == 1 ? "zip" : "7z");
             Settings.SetBool("Backup.Test", bTest.Checked);

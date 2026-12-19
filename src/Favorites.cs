@@ -18,13 +18,13 @@ namespace Rc
         public string File;                // the .lnk it was read from (null = new)
 
         public static readonly JobMode[] Modes = { JobMode.Copy, JobMode.Move, JobMode.Backup, JobMode.Link };
-        public static readonly string[] ModeNames = { "Copy", "Move", "Back up", "Create links" };
+        public static readonly string[] ModeNames = { "Copy", "Move", "Archive", "Create links" };
 
         public static string ModeName(JobMode m) { return ModeNames[Array.IndexOf(Modes, m)]; }
 
         public string Arguments()
         {
-            var sb = new StringBuilder("-" + Mode.ToString().ToLowerInvariant() + " ");
+            var sb = new StringBuilder("-" + (Mode == JobMode.Backup ? "archive" : Mode.ToString().ToLowerInvariant()) + " ");
             sb.Append(Pick ? "?" : "\"" + Destination.Trim().Trim('"') + "\"");
             if (Extra.Trim().Length > 0) sb.Append(' ').Append(Extra.Trim());
             return sb.ToString();
@@ -33,7 +33,7 @@ namespace Rc
         /// <summary>"Copy to \\server\movies" / "Move - choose the folder each time".</summary>
         public string Describe()
         {
-            string what = Mode == JobMode.Backup ? "Back up to " : Mode == JobMode.Link ? "Create links in " : ModeName(Mode) + " to ";
+            string what = Mode == JobMode.Backup ? "Archive to " : Mode == JobMode.Link ? "Create links in " : ModeName(Mode) + " to ";
             string s = Pick ? what + "a folder you choose each time" : what + Destination;
             if (Extra.Trim().Length > 0) s += "   (" + Extra.Trim() + ")";
             return s;
@@ -51,10 +51,10 @@ namespace Rc
             for (int i = 0; i < t.Count; i++)
             {
                 string a = t[i], o = a.ToLowerInvariant();
-                if (!found && (o == "-copy" || o == "-move" || o == "-backup" || o == "-link"))
+                if (!found && (o == "-copy" || o == "-move" || o == "-backup" || o == "-archive" || o == "-link"))
                 {
                     found = true;
-                    f.Mode = o == "-copy" ? JobMode.Copy : o == "-move" ? JobMode.Move : o == "-backup" ? JobMode.Backup : JobMode.Link;
+                    f.Mode = o == "-copy" ? JobMode.Copy : o == "-move" ? JobMode.Move : o == "-backup" || o == "-archive" ? JobMode.Backup : JobMode.Link;
                     if (i + 1 < t.Count)
                     {
                         string d = t[i + 1];
@@ -186,16 +186,18 @@ namespace Rc
             switch (m)
             {
                 case JobMode.Move: return PickerMove;
-                case JobMode.Backup: return "RC Back up to\u2026";
+                case JobMode.Backup: return "RC Archive to\u2026";
                 case JobMode.Link: return "RC Link in\u2026";
                 default: return PickerCopy;
             }
         }
 
+        const string OldArchivePicker = "RC Back up to\u2026";   // its name before "Back up" became "Archive"
+
         public static bool PickerInstalled(string folder, JobMode m)
         {
             string n = PickerName(m);
-            return Load(folder).Any(f => string.Equals(f.Name, n, StringComparison.OrdinalIgnoreCase));
+            return Load(folder).Any(f => string.Equals(f.Name, n, StringComparison.OrdinalIgnoreCase) || (m == JobMode.Backup && f.Name == OldArchivePicker));
         }
 
         public static bool PickersInstalled(string folder)
@@ -206,6 +208,7 @@ namespace Rc
 
         public static void AddPicker(string folder, JobMode m, string exe)
         {
+            if (m == JobMode.Backup) foreach (var f in Load(folder)) if (f.Name == OldArchivePicker) { try { System.IO.File.Delete(f.File); } catch { } }
             if (!PickerInstalled(folder, m)) Write(folder, new Favorite { Name = PickerName(m), Mode = m, Pick = true }, exe);
         }
 
@@ -213,7 +216,7 @@ namespace Rc
         {
             string n = PickerName(m);
             foreach (var f in Load(folder))
-                if (string.Equals(f.Name, n, StringComparison.OrdinalIgnoreCase)) { try { System.IO.File.Delete(f.File); } catch { } }
+                if (string.Equals(f.Name, n, StringComparison.OrdinalIgnoreCase) || (m == JobMode.Backup && f.Name == OldArchivePicker)) { try { System.IO.File.Delete(f.File); } catch { } }
         }
 
         /// <summary>RC Copy to… and RC Move to….</summary>

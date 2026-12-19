@@ -243,12 +243,12 @@ namespace Rc
             }
 
             Heading("Right-drag menu");
-            rightDrag = Row("Right-drag menu", "Right-drag files onto a folder to copy, move, link or back them up with rc", c.RightDrag);
+            rightDrag = Row("Right-drag menu", "Right-drag files onto a folder to copy, move, link or archive them with rc", c.RightDrag);
             var entries = new ChecksCard("Show these entries:");
             mCopy = entries.Add("RC Copy", c.MenuCopy);
             mMove = entries.Add("RC Move", c.MenuMove);
             mLink = entries.Add("RC Link", c.MenuLink);
-            mBackup = entries.Add("RC Backup", c.MenuBackup);
+            mBackup = entries.Add("RC Archive", c.MenuBackup);
             mSub = entries.Add("Group them in an rc submenu", c.MenuSubmenu);
             List.Controls.Add(entries);
             rightDrag.CheckedChanged += (s, e) => { foreach (Control x in entries.Flow.Controls) if (x is FluentCheck) x.Enabled = rightDrag.Checked; };
@@ -447,7 +447,7 @@ namespace Rc
             Heading("Action");
             action = new FluentDropdown(Favorite.ModeNames, Array.IndexOf(Favorite.Modes, Result.Mode)) { Font = Font };
             action.Size = new Size(Math.Max(170, action.GetPreferredSize(Size.Empty).Width), action.GetPreferredSize(Size.Empty).Height);
-            List.Controls.Add(new SettingCard("What it does with the files", "Copy, move, back up (7-Zip) or create links", action));
+            List.Controls.Add(new SettingCard("What it does with the files", "Copy, move, archive (7-Zip) or create links", action));
 
             Heading("Folder");
             var card = new FieldCard();
@@ -465,7 +465,7 @@ namespace Rc
 
             Heading("Extra options (optional)");
             extra = Field(Result.Extra);
-            Note("Leave it empty to use the defaults from Settings. Back up: -mx 0..9 (compression), -zip, -notest, -time. Links: -type auto, symlink, hard or junction.");
+            Note("Leave it empty to use the defaults from Settings. Archive: -mx 0..9 (compression), -zip, -notest, -time. Links: -type auto, symlink, hard or junction.");
 
             preview = new Label { AutoSize = true, ForeColor = Theme.Muted, UseMnemonic = false, MaximumSize = new Size(560, 0), Margin = new Padding(2, 14, 0, 4), Font = new Font("Consolas", 9f) };
             List.Controls.Add(preview);
@@ -507,7 +507,7 @@ namespace Rc
         {
             if (nameTyped) return;
             string leaf = Util.Leaf(dest.Text.Trim().Trim('"'));
-            string verb = Mode == JobMode.Backup ? "Back up to " : Mode == JobMode.Link ? "Link in " : Favorite.ModeName(Mode) + " to ";
+            string verb = Mode == JobMode.Backup ? "Archive to " : Mode == JobMode.Link ? "Link in " : Favorite.ModeName(Mode) + " to ";
             string suggestion = pick.Checked ? verb.TrimEnd() + "\u2026" : leaf.Length == 0 ? "" : verb + leaf;
             foreach (var ch in "\\/:*?\"<>|") suggestion = suggestion.Replace(ch.ToString(), "");
             name.Text = suggestion;

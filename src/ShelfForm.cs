@@ -175,7 +175,7 @@ namespace Rc
             foreach (var m in Favorite.Modes)
             {
                 var mode = m;
-                string title = m == JobMode.Copy ? "Copy to\u2026" : m == JobMode.Move ? "Move to\u2026" : m == JobMode.Backup ? "Back up to\u2026" : "Create links in\u2026";
+                string title = m == JobMode.Copy ? "Copy to\u2026" : m == JobMode.Move ? "Move to\u2026" : m == JobMode.Backup ? "Archive to\u2026" : "Create links in\u2026";
                 string note = m == JobMode.Copy ? "Choose the folder" : m == JobMode.Move ? "Originals go once they're copied" : m == JobMode.Backup ? "One 7-Zip archive of everything" : "Links instead of copies";
                 var card = new OptionCard(title, note) { Height = 58, Margin = new Padding(0, 0, 6, 6), Font = Font };
                 card.Click += (s, e) => Run(new Favorite { Mode = mode, Pick = true });

@@ -255,10 +255,10 @@ namespace Rc
             closeOnDoneBox.Accent = accent; onTopBox.Accent = accent; closeOnDoneBox.Invalidate(); onTopBox.Invalidate();
             graph.Accent = accent;
             speedLbl.ForeColor = accent;
-            string verb = j.Mode == JobMode.Copy ? "Copying" : j.Mode == JobMode.Move ? "Moving" : j.Mode == JobMode.Backup ? "Backing up" : "Creating links";
+            string verb = j.Mode == JobMode.Copy ? "Copying" : j.Mode == JobMode.Move ? "Moving" : j.Mode == JobMode.Backup ? "Archiving" : "Creating links";
             titleLbl.Text = verb + (j.Mode == JobMode.Link ? " in " : " to ") + j.Destination;
             subLbl.Text = j.Paths.Count == 1 ? "From " + j.Paths[0] : j.Paths.Count + " items from " + Util.Parent(j.Paths[0]);
-            openBtn.Text = j.Mode == JobMode.Backup ? "Open backup folder" : j.Mode == JobMode.Link ? "Open folder" : "Open destination";
+            openBtn.Text = j.Mode == JobMode.Backup ? "Open archive folder" : j.Mode == JobMode.Link ? "Open folder" : "Open destination";
             Text = WindowTitle(j);
         }
 
@@ -268,7 +268,7 @@ namespace Rc
             if (leaf.Length == 0) leaf = j.Destination;
             switch (j.Mode)
             {
-                case JobMode.Backup: return "Backup to " + leaf;
+                case JobMode.Backup: return "Archive to " + leaf;
                 case JobMode.Link: return "Links in " + leaf;
                 default: return j.Verb + " to " + leaf;
             }

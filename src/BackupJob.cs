@@ -157,20 +157,20 @@ namespace Rc
             double secs = ActiveSeconds;
             if (secs > 0 && doneUnits > 0) S.AvgText = "average " + Util.Size(doneUnits / secs) + "/s";
             S.Status = "";
-            if (cancelled) S.Finish("cancelled", "Cancelled - no backup was made.");
-            else if (fail) S.Finish("error", "The backup failed - see the list above.");
+            if (cancelled) S.Finish("cancelled", "Canceled - no archive was made.");
+            else if (fail) S.Finish("error", "Archiving failed - see the list above.");
             else if (warn) S.Finish("warn", "Done, but some files could not be read (they were probably open in another program).");
             else if (ok)
             {
                 S.Pct = 100;
-                S.Finish("ok", string.Format("Done - {0} item(s) backed up into one archive{1} in {2}.", sources.Count, Spec.Test ? ", tested," : "", Util.Clock(secs)));
+                S.Finish("ok", string.Format("Done - {0} item(s) archived into one archive{1} in {2}.", sources.Count, Spec.Test ? ", tested," : "", Util.Clock(secs)));
             }
         }
 
         /// <summary>One item: its own name. Several: the name of the folder they're in (or "Backup" if that's a drive root / they differ).</summary>
         public static string ArchiveBaseName(List<string> sources)
         {
-            if (sources.Count == 0) return "Backup";
+            if (sources.Count == 0) return "Archive";
             if (sources.Count == 1)
             {
                 string src = sources[0];
@@ -183,7 +183,7 @@ namespace Rc
                 if (!string.Equals(Util.Parent(s), parent, StringComparison.OrdinalIgnoreCase)) { parent = null; break; }
             string n = parent == null ? "" : Util.Leaf(parent);
             if (parent != null && parent.Length == 2 && parent[1] == ':') n = "Drive_" + parent.Substring(0, 1);
-            return n.Length == 0 ? "Backup" : n;
+            return n.Length == 0 ? "Archive" : n;
         }
 
         static void TryDelete(string f) { try { if (File.Exists(f)) File.Delete(f); } catch { } }

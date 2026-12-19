@@ -1,16 +1,16 @@
 # rc
 
-`rc.exe` copies, moves, backs up and links files with a fast progress window - robocopy, 7-Zip and mklink underneath. `rc-shell.dll` adds **RC Copy**, **RC Move**, **RC Link** and **RC Backup** to Explorer's right-drag menu.
+`rc.exe` copies, moves, archives and links files with a fast progress window - robocopy, 7-Zip and mklink underneath. `rc-shell.dll` adds **RC Copy**, **RC Move**, **RC Link** and **RC Archive** to Explorer's right-drag menu.
 
-Native Windows only: C# on .NET Framework 4.8 (built into Windows 10/11), compiled with Windows' own compiler; the shell handler is a small C++ DLL. The window uses the standard Windows controls (rounded Windows 11 buttons and progress bars, command links, Segoe UI Variable) and follows light/dark mode. No console window, nothing to install except 7-Zip for backups.
+Native Windows only: C# on .NET Framework 4.8 (built into Windows 10/11), compiled with Windows' own compiler; the shell handler is a small C++ DLL. The window uses the standard Windows controls (rounded Windows 11 buttons and progress bars, command links, Segoe UI Variable) and follows light/dark mode. No console window, nothing to install except 7-Zip for archives.
 
 ## Install
 
 1. Download `rc.zip` from **Releases** and unzip it.
 2. Double-click **`rc.exe`**. The **Setup** window opens: pick the folder (default `%LOCALAPPDATA%\Programs\rc`) and what rc adds to Windows, then click **Install**:
-   - **Right-drag menu** - RC Copy, RC Move, RC Link, RC Backup (each can be left out, or grouped in an **rc** submenu)
+   - **Right-drag menu** - RC Copy, RC Move, RC Link, RC Archive (each can be left out, or grouped in an **rc** submenu)
    - **Start menu** - an **rc** entry with settings, help and updates
-   - **Send To entries** - RC Copy to…, RC Move to…, RC Back up to…, RC Link in… (each can be left out); they ask for the folder each time
+   - **Send To entries** - RC Copy to…, RC Move to…, RC Archive to…, RC Link in… (each can be left out); they ask for the folder each time
    - **Add rc to PATH** - type `rc` in any new Command Prompt or PowerShell window (your user's PATH only; removed again on uninstall)
    - **Installed apps** - rc shows up in Windows Settings > Apps, so it can be uninstalled from there
 
@@ -33,21 +33,21 @@ cd /d "%TEMP%" && curl -fsSL -o rc.zip https://github.com/MikeLBN/rc/releases/la
 ```
 rc.exe -copy   <folder> <files/folders...>    copy into <folder> (folders as subfolders)
 rc.exe -move   <folder> <files/folders...>    move (source deleted only after a successful copy)
-rc.exe -backup <folder> <files/folders...>    7-Zip them all into ONE archive <folder>\Name_yyyy-MM-dd.7z, then test it
+rc.exe -archive <folder> <files/folders...>   7-Zip them all into ONE archive <folder>\Name_yyyy-MM-dd.7z, then test it (-backup works too)
 rc.exe -link   <folder> <files/folders...>    create links in <folder>
 ```
 
 - `<folder>` can be `"D:\Target"`, `"\\server\share\"` or `"//server/share/"` - a trailing backslash is fine. Environment variables work (`%COMPUTERNAME%`).
 - Use `?` or `-pick` instead of a folder to choose it with the Windows folder picker (it remembers the last one).
 - `@list.txt` reads the items from a file, one per line.
-- Backup: `-mx 0..9` compression, `-test` / `-notest`, `-7z` / `-zip`, `-time` (add the time to the name).
+- Archive: `-mx 0..9` compression, `-test` / `-notest`, `-7z` / `-zip`, `-time` (add the time to the name). With any of these on the command line rc never asks for archive options.
 - Links: `-type ask|auto|symlink|hard|junction`.
 - Defaults for these come from the **Settings** window; options on the command line override them.
 - `rc.exe` alone opens the **shelf** (below); `rc.exe -help` opens the command-line help, where each example is copied with a click (also linked at the top of Settings).
 
 ### Send To favorites
 
-Start menu **rc** > **Settings** > **Send To favorites**: **Add favorite**, then give it a name (what Send To shows), the action (copy, move, back up, create links) and the folder - or **Choose the folder each time**. **Edit** and **Remove** are on each favorite; **Save** writes them. Windows lists Send To entries by name.
+Start menu **rc** > **Settings** > **Send To favorites**: **Add favorite**, then give it a name (what Send To shows), the action (copy, move, archive, create links) and the folder - or **Choose the folder each time**. **Edit** and **Remove** are on each favorite; **Save** writes them. Windows lists Send To entries by name.
 
 Each favorite is a shortcut in `shell:sendto` that runs rc - Explorer adds the selected files at the end. Shortcuts you made by hand show up in the list too:
 
@@ -56,7 +56,7 @@ Each favorite is a shortcut in `shell:sendto` that runs rc - Explorer adds the s
 | Copy to Movies | `"%LOCALAPPDATA%\Programs\rc\rc.exe" -copy "\\server\movies\"` |
 | Move to Series | `"%LOCALAPPDATA%\Programs\rc\rc.exe" -move "\\server\series\"` |
 | Copy to... | `"%LOCALAPPDATA%\Programs\rc\rc.exe" -copy ?` |
-| Backup | `"%LOCALAPPDATA%\Programs\rc\rc.exe" -backup "\\server\backups\%COMPUTERNAME%"` |
+| Archive | `"%LOCALAPPDATA%\Programs\rc\rc.exe" -archive "\\server\backups\%COMPUTERNAME%"` |
 | Create links in... | `"%LOCALAPPDATA%\Programs\rc\rc.exe" -link ?` |
 
 ### Right-drag menu
@@ -68,7 +68,7 @@ Right-drag files or folders onto a folder:
 | **RC Copy** | copies them there |
 | **RC Move** | moves them there |
 | **RC Link** | creates links to them there (link type from Settings) |
-| **RC Backup** | 7-Zips them all into one archive in that folder: `Name_yyyy-MM-dd.7z`, named after the item (one item) or the folder they came from (several) - options from Settings |
+| **RC Archive** | 7-Zips them all into one archive in that folder: `Name_yyyy-MM-dd.7z`, named after the item (one item) or the folder they came from (several) - options from Settings |
 
 Setup adds it; by hand: `rc.exe -register` (`-quiet`: no message) and `rc.exe -unregister`. `rc-shell.dll` must stay next to `rc.exe`; run `-register` again if you move them. Explorer keeps the DLL loaded until it restarts.
 
@@ -77,15 +77,15 @@ Setup adds it; by hand: `rc.exe -register` (`-quiet`: no message) and `rc.exe -u
 **Settings** on the shelf, or `rc.exe -settings`:
 
 - **Send To favorites** - add, edit and remove them (see above)
-- **Right-drag menu** - which of RC Copy / Move / Link / Backup appear, optionally grouped in an **rc** submenu
-- **Backup** - compression (store to ultra), 7z or zip, test each archive, always add the time to the name
+- **Right-drag menu** - which of RC Copy / Move / Link / Archive appear, optionally grouped in an **rc** submenu
+- **Archive** - use these settings, or **Choose each time** (a small window asks for format, compression, test and time before each archive); compression (store to ultra), 7z or zip, test each archive, always add the time to the name
 - **Links** - ask each time, automatic, symbolic link, hard link or junction
 - **Window** - theme (same as Windows, light, dark), close when done, keep on top
 - **Installation** - where rc is installed, and **Open Setup** to change what's installed or uninstall
 
 ## The shelf
 
-Start menu **rc** (or `rc.exe` on its own) opens the shelf: drag files and folders onto it - as many drops as you like, from different folders. Once something is on it, choose **Copy to…**, **Move to…**, **Back up to…** or **Create links in…** (you pick the folder), or one of your **Send To favorites**. rc then runs it for everything on the shelf in its usual progress window (or queues it) and the shelf empties. The x on a row takes that item off; **Clear** empties it. **Keep on top** keeps the shelf above Explorer while you collect. **Settings** and **Command-line help** are at the bottom.
+Start menu **rc** (or `rc.exe` on its own) opens the shelf: drag files and folders onto it - as many drops as you like, from different folders. Once something is on it, choose **Copy to…**, **Move to…**, **Archive to…** or **Create links in…** (you pick the folder), or one of your **Send To favorites**. rc then runs it for everything on the shelf in its usual progress window (or queues it) and the shelf empties. The x on a row takes that item off; **Clear** empties it. **Keep on top** keeps the shelf above Explorer while you collect. **Settings** and **Command-line help** are at the bottom.
 
 ## The window
 
@@ -95,7 +95,7 @@ Start menu **rc** (or `rc.exe` on its own) opens the shelf: drag files and folde
 - **Queue:** anything started while a window is busy is queued and runs next (links run straight away). The window lists the whole queue, the running operation first, and the x on each row cancels it; the speed graph carries on across the operations of one queue
 - **Moving files that are in use:** if a program has a file open, rc copies it but can't delete the original; it says exactly that (copied, original still in the source because it is in use) instead of reporting a failure
 - **Close when done**, **Keep on top**
-- Move deletes a source file only after it was copied; a cancelled or broken backup archive is removed
+- Move deletes a source file only after it was copied; a canceled or broken archive is removed
 
 - **Dark mode** follows Windows' app setting (Settings > Personalization > Colors). To force one, put `Theme=dark` or `Theme=light` in `%LOCALAPPDATA%\rc\settings.ini`.
 

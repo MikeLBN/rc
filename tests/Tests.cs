@@ -98,7 +98,7 @@ static partial class Tests
         var j2 = JobSpec.Deserialize(j.Serialize());
         Check(j2.Mode == JobMode.Backup && j2.Destination == "\\\\s\\b" && j2.Compression == 7 && !j2.Test && j2.ArchiveType == "zip"
               && j2.TimeInName && j2.Paths.SequenceEqual(j.Paths), "queue: job round trip");
-        Eq("Back up 2 items to b", j.Label(), "queue: label");
+        Eq("Archive 2 items to b", j.Label(), "queue: label");
     }
 
     static void UiLogicTests()
@@ -132,7 +132,7 @@ static partial class Tests
         Eq("Stuff", BackupJob.ArchiveBaseName(new System.Collections.Generic.List<string> { @"D:\Stuff\a.txt", @"D:\Stuff\Folder" }), "backup name: several items -> their folder");
         Check(Updater.ParseTag("v1.0.10") > Updater.ParseTag("v1.0.9") && Updater.ParseTag("v1.1.0") > Updater.ParseTag("v1.0.99"), "version: numeric order");
         Check(Updater.ParseTag("build-15") < Updater.ParseTag("v1.0.0"), "version: old build-N releases are older than v1.0.0");
-        Eq("Backup", BackupJob.ArchiveBaseName(new System.Collections.Generic.List<string> { @"D:\One\a.txt", @"D:\Two\b" }), "backup name: different folders -> Backup");
+        Eq("Archive", BackupJob.ArchiveBaseName(new System.Collections.Generic.List<string> { @"D:\One\a.txt", @"D:\Two\b" }), "backup name: different folders -> Backup");
 
         Eq("a|b\"c.mkv", Util.Leaf("D:\\x\\a|b\"c.mkv"), "leaf: odd characters do not throw");
         Eq("D:\\x", Util.Parent("D:\\x\\a|b.mkv"), "parent: text only");

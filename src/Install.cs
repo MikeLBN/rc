@@ -177,7 +177,7 @@ namespace Rc
             foreach (var m in Favorites.PickerModes)
             {
                 bool had = Favorites.PickerInstalled(Favorites.Folder, m);
-                if (c.SendFor(m)) { if (!had) { Favorites.AddPicker(Favorites.Folder, m, exe); log.Add("Added " + Favorites.PickerName(m) + " to Send To"); } }
+                if (c.SendFor(m)) { Favorites.AddPicker(Favorites.Folder, m, exe); if (!had) log.Add("Added " + Favorites.PickerName(m) + " to Send To"); }
                 else if (had) { Favorites.RemovePicker(Favorites.Folder, m); log.Add("Removed " + Favorites.PickerName(m) + " from Send To"); }
             }
 

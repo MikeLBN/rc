@@ -23,7 +23,7 @@ static partial class Tests
 
         f = Favorite.FromArguments("Backup", "-backup \"\\\\server\\backups\\%COMPUTERNAME%\" -mx 9 -zip");
         Check(f != null && f.Mode == JobMode.Backup && f.Destination == "\\\\server\\backups\\%COMPUTERNAME%" && f.Extra == "-mx 9 -zip", "favorite: extra options kept, variables not expanded");
-        Eq("-backup \"\\\\server\\backups\\%COMPUTERNAME%\" -mx 9 -zip", f.Arguments(), "favorite: backup written back");
+        Eq("-archive \"\\\\server\\backups\\%COMPUTERNAME%\" -mx 9 -zip", f.Arguments(), "favorite: archive written back as -archive");
 
         f = Favorite.FromArguments("Move to", "-move ?");
         Check(f != null && f.Mode == JobMode.Move && f.Pick, "favorite: ? = choose each time");
@@ -38,6 +38,10 @@ static partial class Tests
         Eq("help", CommandLine.Parse(new List<string>()).Command, "no arguments -> help (or setup when not installed)");
         Check(CommandLine.Parse(new List<string>()).NoArgs && !P("-help").NoArgs, "no arguments flagged");
         Eq("setup", P("-setup").Command, "parse: -setup");
+        var ar = P("-archive D:\\b D:\\a");
+        Check(ar.Job != null && ar.Job.Mode == JobMode.Backup && !ar.Job.ArchiveOptionsGiven, "parse: -archive (same as -backup)");
+        Check(P("-archive D:\\b -zip D:\\a").Job.ArchiveOptionsGiven && P("-backup D:\\b -mx 3 D:\\a").Job.ArchiveOptionsGiven, "parse: archive options on the command line are noticed");
+        Eq("RC Archive to\u2026", Favorites.PickerName(JobMode.Backup), "Send To: archive entry name");
         string lf = Path.Combine(Path.GetTempPath(), "rc-list-test-" + Guid.NewGuid().ToString("N") + ".txt");
         File.WriteAllLines(lf, new[] { "D:\\Zażółć\\one.mkv", "D:\\Show" }, new UTF8Encoding(true));
         var shelfRun = CommandLine.Parse(CommandLine.Tokenize(ShelfForm.CommandFor(new Favorite { Mode = JobMode.Backup, Destination = "\\\\server\\backups\\", Extra = "-mx 9" }, lf)));
@@ -204,12 +208,15 @@ static partial class Tests
             Shot(new FavoriteDialog(new Favorite { Name = "Copy to Movies", Mode = JobMode.Copy, Destination = "\\\\server\\movies" }, new string[0]), "favorite-" + suffix, new Size(600, 640));
             Shot(new FavoriteDialog(null, new string[0]), "favorite-new-" + suffix, new Size(600, 640));
             Shot(new HelpForm(null), "help-" + suffix, new Size(720, 760));
+            var aj = new JobSpec { Mode = JobMode.Backup, Destination = "\\\\server\\archives", Compression = 7, ArchiveType = "zip" };
+            aj.Paths.Add("D:\\Project"); aj.Paths.Add("D:\\Notes.txt");
+            Shot(new ArchiveOptionsDialog(aj), "archive-options-" + suffix, Size.Empty);
             Shot(new HelpForm("Unknown option: -frobnicate"), "help-error-" + suffix, new Size(720, 760));
             using (var h = new HelpForm(null))
             {
                 h.Show();
                 Application.DoEvents();
-                var card = FindAll<CommandCard>(h).FirstOrDefault(c => c.Command.StartsWith("rc -backup"));
+                var card = FindAll<CommandCard>(h).FirstOrDefault(c => c.Command.StartsWith("rc -archive"));
                 string got = null;
                 if (card != null) { card.Copy(); try { got = Clipboard.GetText(); } catch { } }
                 Check(card != null && got == card.Command, "help: clicking an example copies it (" + got + ")");

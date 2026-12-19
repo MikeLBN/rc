@@ -1,4 +1,4 @@
-// rc-shell.dll - Explorer right-drag handler: adds "RC Copy", "RC Move", "RC Link" and "RC Backup".
+// rc-shell.dll - Explorer right-drag handler: adds "RC Copy", "RC Move", "RC Link" and "RC Archive".
 // Which entries appear (and whether they sit in an "rc" submenu) is set in rc.exe -settings (HKCU\Software\rc).
 //
 // Deliberately tiny: it only reads the dropped items and the target folder, writes them to a
@@ -33,7 +33,7 @@ static const Entry kEntries[] = {
     { L"RC Copy",   L"Copy here",    L"-copy",   L"MenuCopy",   L"Copy here with rc.exe (robocopy)",            L"rccopy" },
     { L"RC Move",   L"Move here",    L"-move",   L"MenuMove",   L"Move here with rc.exe (robocopy)",            L"rcmove" },
     { L"RC Link",   L"Link here",    L"-link",   L"MenuLink",   L"Create links here with rc.exe",               L"rclink" },
-    { L"RC Backup", L"Back up here", L"-backup", L"MenuBackup", L"7-Zip the items into this folder with rc.exe", L"rcbackup" },
+    { L"RC Archive", L"Archive here", L"-archive", L"MenuBackup", L"7-Zip the items into one archive in this folder with rc.exe", L"rcbackup" },
 };
 static const UINT kCount = sizeof(kEntries) / sizeof(kEntries[0]);
 
