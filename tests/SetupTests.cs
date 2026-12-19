@@ -228,6 +228,16 @@ static partial class Tests
             shelf.AddItems(new[] { AppPaths.ExeDir, Path.Combine(AppPaths.ExeDir, "rc.exe"), Path.Combine(AppPaths.ExeDir, "rc.exe"), Path.GetTempPath() });
             Check(shelf.Count == 3, "shelf: dropped items collect, each once");
             using (var again = new ShelfForm()) Check(again.Count == 3, "shelf: items are kept when the shelf closes (e.g. for Settings) and come back");
+            using (var empty = new ShelfForm())
+            {
+                empty.AddItems(new string[0]);
+                empty.Show(); Application.DoEvents();
+                int emptyH = 0;
+                ShelfForm.ClearSaved();
+                using (var e2 = new ShelfForm()) { e2.Show(); Application.DoEvents(); emptyH = e2.Height; e2.Close(); }
+                Check(emptyH > 0 && emptyH < empty.Height && emptyH <= 460, "shelf: opens compact while empty (" + emptyH + " px) and grows with items (" + empty.Height + " px)");
+                empty.Close();
+            }
             Shot(shelf, "shelf-" + suffix, Size.Empty);
             // a small window: everything must still be reachable by scrolling
             var small = new SettingsForm();

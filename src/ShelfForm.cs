@@ -146,7 +146,7 @@ namespace Rc
         {
             SuspendLayout();
             MinimizeBox = true;
-            MinimumSize = new Size(440, 400);
+            MinimumSize = new Size(440, 260);
             Title("Shelf");
             status = Note("Drop files and folders here, as often as you like. Then choose what rc does with all of them.");
 
@@ -327,6 +327,27 @@ namespace Rc
             Save();
             FitWidths();
             drop.Invalidate(true);
+            if (IsHandleCreated) FitHeight();
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            FitHeight();
+        }
+
+        /// <summary>The window is as tall as what's on it: small while empty, growing as items and actions appear
+        /// (never past the bottom of the screen - then it scrolls).</summary>
+        public void FitHeight()
+        {
+            int content = List.GetPreferredSize(new Size(List.ClientSize.Width, 0)).Height;
+            int want = content + Footer.Height + (Height - ClientSize.Height);
+            var work = Screen.FromControl(this).WorkingArea;
+            int h = Math.Max(MinimumSize.Height, Math.Min(want, work.Height));
+            if (h == Height) return;
+            int top = Math.Max(work.Top, Math.Min(Top, work.Bottom - h));
+            Bounds = new Rectangle(Left, top, Width, h);
+            FitWidths();
         }
 
         protected override void OnFit(int w)
@@ -334,7 +355,7 @@ namespace Rc
             if (drop == null) return;
             int rows = Math.Min(Math.Max(items.Count, 1), 8);
             int listH = rows * (Font.Height + 12) + 36 + drop.Padding.Vertical + 4;
-            drop.Height = items.Count == 0 ? Math.Max(Font.Height * 9, 180) : listH;
+            drop.Height = items.Count == 0 ? Math.Max(Font.Height * 8, 150) : listH;
             foreach (var panel in new[] { actions, favorites })
             {
                 if (panel == null) continue;
