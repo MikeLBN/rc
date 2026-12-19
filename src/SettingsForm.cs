@@ -62,7 +62,12 @@ namespace Rc
         public SettingsForm() : base("rc - Settings", new Size(660, 760))
         {
             SuspendLayout();
+            MinimizeBox = true;           // rc.exe on its own opens this window
             Title("Settings");
+            var docs = new LinkLabel { Text = "Command-line help", AutoSize = true, Font = Font, LinkColor = Theme.Accent(JobMode.Copy), ActiveLinkColor = Theme.Accent(JobMode.Copy),
+                                       VisitedLinkColor = Theme.Accent(JobMode.Copy), LinkBehavior = LinkBehavior.HoverUnderline, UseMnemonic = false, BackColor = Theme.Card };
+            docs.LinkClicked += (s, e) => { using (var h = new HelpForm(null)) h.ShowDialog(this); };
+            List.Controls.Add(new SettingCard("rc works from the command line too", "Copy, move, back up and link from a terminal, a script or a shortcut: rc -copy \"D:\\Target\" files", docs));
 
             Heading("Send To favorites");
             Note("Right-click files in Explorer > Send To > a favorite. Windows lists them by name.");
@@ -168,8 +173,15 @@ namespace Rc
             string desc = dir == null ? "Not installed - this rc.exe runs from " + AppPaths.ExeDir
                         : Installer.RunningInstalled ? "Installed in " + dir
                         : (Installer.InstalledVersion ?? "rc") + " is installed in " + dir + "; this is " + Updater.CurrentVersion + " from " + AppPaths.ExeDir;
-            var b = new FluentButton(dir == null ? "Install..." : "Open Setup") { Font = Font };
+            var b = new FluentButton(dir == null ? "Install..." : "Open Setup") { Font = Font, Margin = Padding.Empty };
             b.Size = b.GetPreferredSize(Size.Empty);
+            var upd = new FluentButton("Check for updates") { Font = Font };
+            upd.Size = upd.GetPreferredSize(Size.Empty);
+            upd.Click += (s, e) => Updater.CheckAndUpdate(this, "-settings");
+            var pair = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, BackColor = Theme.Card, Margin = Padding.Empty };
+            pair.Controls.Add(upd); pair.Controls.Add(b);
+            upd.Margin = Padding.Empty; b.Margin = new Padding(8, 0, 0, 0);
+            pair.Size = pair.GetPreferredSize(Size.Empty);
             b.Click += (s, e) =>
             {
                 using (var f = new SetupForm()) f.ShowDialog(this);
@@ -183,7 +195,7 @@ namespace Rc
                 List.Controls.SetChildIndex(installCard, i);
                 FitWidths();
             };
-            installCard = new SettingCard("rc " + Updater.CurrentVersion, desc, b);
+            installCard = new SettingCard("rc " + Updater.CurrentVersion, desc, pair);
             List.Controls.Add(installCard);
         }
 

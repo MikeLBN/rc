@@ -29,12 +29,30 @@ namespace Rc
             Flow.Controls.Add(c);
             return c;
         }
+        protected override void ScaleControl(SizeF factor, BoundsSpecified specified)
+        {
+            base.ScaleControl(factor, specified & ~BoundsSpecified.Height);
+        }
         protected override void OnSizeChanged(EventArgs e)
         {
             base.OnSizeChanged(e);
             if (Flow == null) return;
             int h = Flow.GetPreferredSize(new Size(Math.Max(50, Width - Padding.Horizontal), 0)).Height + Padding.Vertical;
             if (Height != h) Height = h;
+        }
+    }
+
+    /// <summary>A card holding one row (a text box, maybe with a button) - one field high on any display scaling.</summary>
+    public class FieldCard : Card
+    {
+        public FieldCard() { Margin = new Padding(0, 0, 0, 4); Padding = new Padding(16, 12, 16, 12); }
+        void Fit() { Height = (int)(Font.Height * 2.0) + Padding.Vertical; }
+        protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); Fit(); }
+        protected override void OnCreateControl() { base.OnCreateControl(); Fit(); }
+        protected override void ScaleControl(SizeF factor, BoundsSpecified specified)
+        {
+            base.ScaleControl(factor, specified & ~BoundsSpecified.Height);
+            Fit();
         }
     }
 
@@ -74,6 +92,43 @@ namespace Rc
             Shown += (s, e) => Deselect(this);
         }
 
+        protected override void OnLoad(EventArgs e)
+        {
+            // room below the last card (a scrolling column leaves its bottom padding out of the scroll range)
+            List.Controls.Add(new Panel { Height = List.Padding.Bottom, Width = 1, Margin = Padding.Empty, BackColor = List.BackColor });
+            base.OnLoad(e);
+            FitToScreen();
+        }
+
+        /// <summary>Never taller or wider than the screen minus the taskbar (at 150 % a 760 px window is 1140 px):
+        /// the window shrinks and its card column scrolls, so the buttons and the last cards stay reachable.</summary>
+        public void FitToScreen()
+        {
+            Control near = Owner ?? (Control)this;
+            Rectangle work = Screen.FromControl(near).WorkingArea;
+            Rectangle centerOn = Owner != null && StartPosition == FormStartPosition.CenterParent ? Owner.Bounds : work;
+            Bounds = FitBounds(Bounds, work, centerOn);
+        }
+
+        public static Rectangle FitBounds(Rectangle window, Rectangle work, Rectangle centerOn)
+        {
+            int w = Math.Min(window.Width, work.Width), h = Math.Min(window.Height, work.Height);
+            int x = centerOn.X + (centerOn.Width - w) / 2, y = centerOn.Y + (centerOn.Height - h) / 2;
+            x = Math.Max(work.Left, Math.Min(x, work.Right - w));
+            y = Math.Max(work.Top, Math.Min(y, work.Bottom - h));
+            return new Rectangle(x, y, w, h);
+        }
+
+        /// <summary>For tests: the card column, scrolled to the end, shows its last card completely.</summary>
+        public bool LastCardVisibleAtEnd()
+        {
+            List.AutoScrollPosition = new Point(0, List.DisplayRectangle.Height);
+            List.PerformLayout();
+            Control last = null;
+            foreach (Control c in List.Controls) if (c.Visible && c.Height > List.Padding.Bottom) last = c;
+            return last == null || (last.Bottom <= List.ClientSize.Height && last.Top >= 0);
+        }
+
         static void Deselect(Control parent)
         {
             foreach (Control c in parent.Controls)
@@ -94,7 +149,7 @@ namespace Rc
         {
             foreach (Control c in parent.Controls)
             {
-                if (c is Card) c.Width = w;
+                if (c is Card || c is CommandCard) c.Width = w;
                 else if (c is Label && ((Label)c).MaximumSize.Width > 0) c.MaximumSize = new Size(w, 0);
                 else if (c is FlowLayoutPanel && c.Tag as string == "column") { c.Width = w; Fit(c, w); }
             }
@@ -168,7 +223,7 @@ namespace Rc
                 Title("Install rc " + version);
                 Note("rc is installed for your user only, so no admin rights are needed. Choose the folder and what rc adds to Windows.");
                 Heading("Install folder");
-                var card = new Card { Margin = new Padding(0, 0, 0, 4), Padding = new Padding(16, 12, 16, 12) };
+                var card = new FieldCard();
                 folder = new FluentTextBox(Installer.DefaultDir) { Dock = DockStyle.Fill, Font = Font, BackColor = Theme.Card };
                 var browse = new FluentButton("Browse...") { Dock = DockStyle.Right, Margin = Padding.Empty, BackColor = Theme.Card };
                 var gap = new Panel { Dock = DockStyle.Right, Width = 8, BackColor = Theme.Card };
@@ -391,7 +446,7 @@ namespace Rc
             List.Controls.Add(new SettingCard("What it does with the files", "Copy, move, back up (7-Zip) or create links", action));
 
             Heading("Folder");
-            var card = new Card { Margin = new Padding(0, 0, 0, 4), Padding = new Padding(16, 12, 16, 12) };
+            var card = new FieldCard();
             dest = new FluentTextBox(Result.Destination) { Dock = DockStyle.Fill, Font = Font, BackColor = Theme.Card };
             browse = new FluentButton("Browse...") { Dock = DockStyle.Right, Margin = Padding.Empty, BackColor = Theme.Card };
             var gap = new Panel { Dock = DockStyle.Right, Width = 8, BackColor = Theme.Card };
@@ -433,7 +488,7 @@ namespace Rc
 
         FluentTextBox Field(string text)
         {
-            var card = new Card { Margin = new Padding(0, 0, 0, 4), Padding = new Padding(16, 12, 16, 12) };
+            var card = new FieldCard();
             var t = new FluentTextBox(text) { Dock = DockStyle.Fill, Font = Font, BackColor = Theme.Card };
             card.Controls.Add(t);
             card.Height = (int)(Font.Height * 2.0) + card.Padding.Vertical;

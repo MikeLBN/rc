@@ -405,6 +405,14 @@ namespace Rc
 
         protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); UpdateHeight(); }
 
+        // the height is already worked out in real pixels for this display: Windows' scaling for 125 % / 150 % / 175 %
+        // must not grow it a second time (it would push the cards below the window's end)
+        protected override void ScaleControl(SizeF factor, BoundsSpecified specified)
+        {
+            base.ScaleControl(factor, specified & ~BoundsSpecified.Height);
+            UpdateHeight();
+        }
+
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);

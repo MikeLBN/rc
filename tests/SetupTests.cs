@@ -37,6 +37,9 @@ static partial class Tests
         Eq("help", CommandLine.Parse(new List<string>()).Command, "no arguments -> help (or setup when not installed)");
         Check(CommandLine.Parse(new List<string>()).NoArgs && !P("-help").NoArgs, "no arguments flagged");
         Eq("setup", P("-setup").Command, "parse: -setup");
+        // 1080p at 150 %: work area 1920 x 1032; the 660 x 760 Settings window becomes 990 x 1140 + title bar
+        Eq(new Rectangle(465, 0, 990, 1032), CardsForm.FitBounds(new Rectangle(0, 0, 990, 1180), new Rectangle(0, 0, 1920, 1032), new Rectangle(0, 0, 1920, 1032)), "window: taller than the screen -> shrunk to fit above the taskbar");
+        Eq(new Rectangle(1920, 100, 600, 500), CardsForm.FitBounds(new Rectangle(0, 0, 600, 500), new Rectangle(1920, 0, 1920, 1040), new Rectangle(1700, 100, 1040, 500)), "window: kept on the owner's screen");
         Eq("uninstall", P("-uninstall").Command, "parse: -uninstall");
     }
 
@@ -141,8 +144,13 @@ static partial class Tests
             f.Location = new Point(0, 0);
             f.ShowInTaskbar = false;
             f.Show();
-            f.ClientSize = client;
             for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+            var work = Screen.FromControl(f).WorkingArea;
+            Check(work.Contains(f.Bounds), "window: " + name + " fits the screen above the taskbar (" + f.Bounds + " in " + work + ")");
+            var cf = f as CardsForm;
+            if (cf != null) Check(cf.LastCardVisibleAtEnd(), "window: " + name + " scrolls far enough to show its last card");
+            var col0 = f.Controls.OfType<FlowLayoutPanel>().FirstOrDefault(p => p.AutoScroll);
+            if (col0 != null) { col0.AutoScrollPosition = Point.Empty; for (int i = 0; i < 5; i++) Application.DoEvents(); }
             string dir = Path.Combine(AppPaths.ExeDir, "shots");
             Directory.CreateDirectory(dir);
             // a tall window can't be bigger than the screen: scroll the card column and take a picture of each part
@@ -164,6 +172,15 @@ static partial class Tests
         finally { try { f.Close(); f.Dispose(); } catch { } }
     }
 
+    static IEnumerable<T> FindAll<T>(Control parent) where T : Control
+    {
+        foreach (Control c in parent.Controls)
+        {
+            if (c is T) yield return (T)c;
+            foreach (var x in FindAll<T>(c)) yield return x;
+        }
+    }
+
     static void WindowTests(string suffix)
     {
         var sample = new List<Favorite>
@@ -179,6 +196,25 @@ static partial class Tests
             Shot(new SettingsForm(), "settings-" + suffix, new Size(660, 760));
             Shot(new FavoriteDialog(new Favorite { Name = "Copy to Movies", Mode = JobMode.Copy, Destination = "\\\\server\\movies" }, new string[0]), "favorite-" + suffix, new Size(600, 640));
             Shot(new FavoriteDialog(null, new string[0]), "favorite-new-" + suffix, new Size(600, 640));
+            Shot(new HelpForm(null), "help-" + suffix, new Size(720, 760));
+            Shot(new HelpForm("Unknown option: -frobnicate"), "help-error-" + suffix, new Size(720, 760));
+            using (var h = new HelpForm(null))
+            {
+                h.Show();
+                Application.DoEvents();
+                var card = FindAll<CommandCard>(h).FirstOrDefault(c => c.Command.StartsWith("rc -backup"));
+                string got = null;
+                if (card != null) { card.Copy(); try { got = Clipboard.GetText(); } catch { } }
+                Check(card != null && got == card.Command, "help: clicking an example copies it (" + got + ")");
+                h.Close();
+            }
+            // a small window: everything must still be reachable by scrolling
+            var small = new SettingsForm();
+            small.Load += (s2, e2) => small.ClientSize = new Size(560, 420);
+            Shot(small, "settings-small-" + suffix, new Size(560, 420));
+            var smallSetup = new SetupForm();
+            smallSetup.Load += (s2, e2) => smallSetup.ClientSize = new Size(560, 420);
+            Shot(smallSetup, "setup-small-" + suffix, new Size(560, 420));
         }
         finally { foreach (var s in sample) try { File.Delete(s.File); } catch { } }
     }

@@ -27,13 +27,15 @@ namespace Rc
             {
                 case "help":
                     // rc.exe started without arguments from a folder it isn't installed in (e.g. the unzipped download): setup
+                    // rc.exe on its own opens Settings once installed; -help (or -h, -?) opens the command-line help
                     if (parsed.NoArgs && !Installer.RunningInstalled) Application.Run(new SetupForm());
+                    else if (parsed.NoArgs) Application.Run(new SettingsForm());
                     else Application.Run(new HelpForm(null));
                     return 0;
                 case "register": return ShellRegistration.Register(!parsed.Quiet) ? 0 : 1;
                 case "unregister": return ShellRegistration.Unregister(!parsed.Quiet) ? 0 : 1;
-                case "update": Updater.CheckAndUpdate(null, "-help"); return 0;
-                case "settings": using (var f = new SettingsForm()) f.ShowDialog(); return 0;
+                case "update": Updater.CheckAndUpdate(null, ""); return 0;
+                case "settings": Application.Run(new SettingsForm()); return 0;
                 case "setup": Application.Run(new SetupForm()); return 0;
                 case "uninstall": SetupForm.RunUninstall(null); return 0;
             }

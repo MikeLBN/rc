@@ -22,9 +22,9 @@ No admin rights needed - everything is per user. Running Setup from a newer down
 cd /d "%TEMP%" && curl -fsSL -o rc.zip https://github.com/MikeLBN/rc/releases/latest/download/rc.zip && (rd /s /q rc-setup 2>nul & mkdir rc-setup) && tar -xf rc.zip -C rc-setup && start "" rc-setup\rc.exe -setup
 ```
 
-**Change what's installed:** Start menu **rc** > **Settings** > **Open Setup** (or `rc.exe -setup`), switch parts on or off, **Apply**.
+**Change what's installed:** Start menu **rc** (opens Settings) > **Open Setup** (or `rc.exe -setup`), switch parts on or off, **Apply**.
 
-**Update:** run `rc.exe -update`, or open rc's help window (start `rc.exe` without arguments) and click **Check for updates**. It downloads the newest release, replaces the files in place - even while Explorer is using the right-drag menu - and offers to restart Explorer so the new menu is loaded.
+**Update:** run `rc.exe -update`, or click **Check for updates** at the bottom of Settings (start `rc.exe` without arguments). It downloads the newest release, replaces the files in place - even while Explorer is using the right-drag menu - and offers to restart Explorer so the new menu is loaded.
 
 **Uninstall:** Windows Settings > Apps > Installed apps > **rc** > Uninstall, or **Uninstall** in Setup, or `rc.exe -uninstall`. It asks whether to remove your Send To favorites and your settings and logs, offers to restart Explorer (needed before `rc-shell.dll` can be deleted) and deletes rc's own files - other files in the folder are left alone.
 
@@ -43,7 +43,7 @@ rc.exe -link   <folder> <files/folders...>    create links in <folder>
 - Backup: `-mx 0..9` compression, `-test` / `-notest`, `-7z` / `-zip`, `-time` (add the time to the name).
 - Links: `-type ask|auto|symlink|hard|junction`.
 - Defaults for these come from the **Settings** window; options on the command line override them.
-- `rc.exe` alone shows the help.
+- `rc.exe` alone opens Settings; `rc.exe -help` opens the command-line help, where each example is copied with a click (also linked at the top of Settings).
 
 ### Send To favorites
 
@@ -74,7 +74,7 @@ Setup adds it; by hand: `rc.exe -register` (`-quiet`: no message) and `rc.exe -u
 
 ### Settings
 
-Start menu **rc** (or `rc.exe` without arguments) > **Settings**, or `rc.exe -settings`:
+Start menu **rc**, `rc.exe` without arguments, or `rc.exe -settings`:
 
 - **Send To favorites** - add, edit and remove them (see above)
 - **Right-drag menu** - which of RC Copy / Move / Link / Backup appear, optionally grouped in an **rc** submenu

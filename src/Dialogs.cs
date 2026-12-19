@@ -226,61 +226,124 @@ namespace Rc
         }
     }
 
-    /// <summary>Usage text (and an error, if the command line was wrong).</summary>
-    public class HelpForm : ThemedForm
+    /// <summary>One example command: click it to copy it. Shows "Copied" for a moment.</summary>
+    public class CommandCard : Control
     {
-        public HelpForm(string error)
+        readonly string command, note;
+        bool hover, copied;
+        readonly Timer timer = new Timer { Interval = 1500 };
+        public CommandCard(string command, string note)
         {
-            AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Dpi;
-            Font = Theme.UI(9.75f);
-            BackColor = Theme.Back;
-            Text = "rc.exe";
-            ClientSize = new Size(900, 560);
-            StartPosition = FormStartPosition.CenterScreen;
-            Icon = Theme.MakeIcon(JobMode.Copy);
-            var text = new TextBox
+            this.command = command; this.note = note;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+            TabStop = true;
+            Cursor = Cursors.Hand;
+            Margin = new Padding(0, 0, 0, 4);
+            timer.Tick += (s, e) => { timer.Stop(); copied = false; Invalidate(); };
+            AccessibleName = command;
+            AccessibleDescription = note;
+        }
+        public string Command { get { return command; } }
+        Font Mono { get { return new Font("Consolas", Font.SizeInPoints); } }
+        void Fit()
+        {
+            using (var m = Mono) Height = m.Height + (note.Length > 0 ? Font.Height : 0) + Font.Height + 4;
+        }
+        protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); Fit(); }
+        protected override void OnCreateControl() { base.OnCreateControl(); Fit(); }
+        protected override void ScaleControl(SizeF factor, BoundsSpecified specified) { base.ScaleControl(factor, specified & ~BoundsSpecified.Height); Fit(); }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+        protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) { Copy(); e.Handled = true; } base.OnKeyDown(e); }
+        protected override void OnClick(EventArgs e) { Focus(); Copy(); base.OnClick(e); }
+        protected override void Dispose(bool disposing) { if (disposing) timer.Dispose(); base.Dispose(disposing); }
+
+        public void Copy()
+        {
+            try { Clipboard.SetText(command); } catch { return; }
+            copied = true; Invalidate();
+            timer.Stop(); timer.Start();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
+            float k = Fluent.Scale(g);
+            var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            Fluent.FillRound(g, hover ? Fluent.FillHover : Theme.Card, r, 6 * k);
+            Fluent.DrawRound(g, Theme.CardBorder, r, 6 * k, 1f);
+            int pad = (int)(16 * k);
+            string badge = copied ? "\u2713 Copied" : "Copy";
+            int bw = TextRenderer.MeasureText(badge, Font).Width + pad;
+            int top = Font.Height / 2 + 2;
+            using (var m = Mono)
             {
-                Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill,
-                Font = new Font("Consolas", 9.75f), BackColor = Theme.Card, ForeColor = Theme.Text, BorderStyle = BorderStyle.None,
-                Text = CommandLine.Usage.Replace("\n", "\r\n").Replace("\r\r\n", "\r\n")
-            };
-            var pad = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14), BackColor = Theme.Card };
-            Theme.DarkControl(text);
-            pad.Controls.Add(text);
-            var outer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 8, 16, 8) };
-            outer.Controls.Add(pad);
-            Controls.Add(outer);
-            if (!string.IsNullOrEmpty(error))
-            {
-                var err = new Label { Dock = DockStyle.Top, Height = 48, Text = error, ForeColor = Theme.Red, Font = Theme.Semi(9.75f), Padding = new Padding(16, 12, 16, 0), UseMnemonic = false };
-                Controls.Add(err);
+                TextRenderer.DrawText(g, command, m, new Rectangle(pad, top, Width - pad * 2 - bw, m.Height), Theme.Text,
+                    TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+                if (note.Length > 0)
+                    TextRenderer.DrawText(g, note, Font, new Rectangle(pad, top + m.Height, Width - pad * 2 - bw, Font.Height), Theme.Muted,
+                        TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
             }
-            var footer = new TableLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 3, RowCount = 1, Padding = new Padding(16, 6, 16, 14) };
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            var left = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(0) };
-            var right = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(0) };
-            var settings = new FluentButton("Settings") { Margin = new Padding(0) };
-            var update = new FluentButton("Check for updates");
-            var version = new Label { Text = Updater.CurrentVersion, ForeColor = Theme.Muted, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(14, 0, 0, 0) };
-            var copy = new FluentButton("Copy text") { Margin = new Padding(0) };
-            var close = new FluentButton("Close");
-            close.SetAccent(true, Theme.Accent(JobMode.Copy));
-            left.Controls.Add(settings); left.Controls.Add(update);
-            right.Controls.Add(copy); right.Controls.Add(close);
-            footer.Controls.Add(left, 0, 0);
-            footer.Controls.Add(version, 1, 0);
-            footer.Controls.Add(right, 2, 0);
-            settings.Click += (s, e) => { using (var f = new SettingsForm()) f.ShowDialog(this); };
-            update.Click += (s, e) => Updater.CheckAndUpdate(this, "-help");
-            Controls.Add(footer);
-            close.Click += (s, e) => Close();
-            copy.Click += (s, e) => { try { Clipboard.SetText(text.Text); } catch { } };
+            TextRenderer.DrawText(g, badge, Font, new Rectangle(Width - pad - bw, 0, bw, Height), copied ? Theme.Green : (hover ? Theme.Accent(JobMode.Copy) : Theme.Muted),
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            if (Focused && ShowFocusCues) Fluent.FocusRing(g, this, 6 * k);
+        }
+    }
+
+    /// <summary>Command-line documentation (and an error, if the command line was wrong). Each example copies itself on click.</summary>
+    public class HelpForm : CardsForm
+    {
+        public HelpForm(string error) : base("rc - Command line", new Size(720, 760))
+        {
+            SuspendLayout();
+            Title("rc on the command line");
+            if (!string.IsNullOrEmpty(error))
+                List.Controls.Add(new Label { Text = error, ForeColor = Theme.Red, Font = Theme.Semi(9.75f), AutoSize = true, MaximumSize = new Size(640, 0), Margin = new Padding(2, 4, 0, 6), UseMnemonic = false });
+            Note("Click an example to copy it. Use rc.exe with its full path if rc isn't on your PATH (Setup can add it). " +
+                 "Explorer's Send To adds the selected files at the end, which is how Send To favorites work.");
+
+            Heading("Copy, move, back up, link");
+            Example("rc -copy \"D:\\Target\" \"D:\\Film.mkv\" \"D:\\Show\"", "Copy into a folder (folders arrive as subfolders)");
+            Example("rc -move \"\\\\server\\movies\\\" \"D:\\Film.mkv\"", "Move: each original is deleted only after it was copied");
+            Example("rc -backup \"\\\\server\\backups\\%COMPUTERNAME%\" \"D:\\Documents\"", "7-Zip everything into ONE archive Name_yyyy-MM-dd.7z, then test it");
+            Example("rc -link \"D:\\Links\" \"D:\\Show\"", "Create links to the items in a folder");
+
+            Heading("Choosing the folder");
+            Example("rc -copy ? \"D:\\Film.mkv\"", "? or -pick opens the folder picker (it remembers the last folder)");
+            Example("rc -copy \"//server/movies/\" \"D:\\Film.mkv\"", "Forward slashes, a trailing slash and %VARIABLES% are fine");
+            Example("rc -copy \"D:\\Target\" @\"D:\\list.txt\"", "@file reads the items from a text file, one per line");
+
+            Heading("Backup and link options");
+            Example("rc -backup \"D:\\Backups\" -mx 9 -zip -time \"D:\\Project\"", "-mx 0..9 compression, -7z or -zip, -test or -notest, -time adds the time to the name");
+            Example("rc -link \"D:\\Links\" -type hard \"D:\\a.txt\"", "-type ask, auto, symlink, hard or junction");
+            Note("Without these options rc uses the defaults from Settings.");
+
+            Heading("rc itself");
+            Example("rc", "Settings (Send To favorites, right-drag menu, defaults)");
+            Example("rc -setup", "Choose what's installed: right-drag menu, Send To, Start menu, PATH");
+            Example("rc -update", "Download and install the newest release");
+            Example("rc -uninstall", "Remove rc");
+            Example("rc -register", "Add the right-drag menu for this rc.exe   (-unregister removes it, -quiet: no message)");
+
+            var copyAll = AddButton("Copy all as text", false);
+            var close = AddButton("Close", true);
+            Buttons.Controls.SetChildIndex(close, 0);
+            close.Margin = Padding.Empty; copyAll.Margin = new Padding(8, 0, 0, 0);
             CancelButton = close;
-            // don't open with all the text selected; start with focus on Close
-            Shown += (s, e) => { text.SelectionStart = 0; text.SelectionLength = 0; close.Focus(); };
+            close.Click += (s, e) => Close();
+            copyAll.Click += (s, e) => { try { Clipboard.SetText(CommandLine.Usage.Replace("\r\n", "\n").Replace("\n", "\r\n")); } catch { } };
+            ResumeLayout(false);
+            FitWidths();
+        }
+
+        void Example(string command, string note)
+        {
+            var c = new CommandCard(command, note) { Font = Font };
+            List.Controls.Add(c);
         }
     }
 }
