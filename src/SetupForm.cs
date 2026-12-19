@@ -70,6 +70,18 @@ namespace Rc
                 if (Buttons.Controls.Count > 0) Footer.Height = Buttons.Controls[0].GetPreferredSize(Size.Empty).Height + Footer.Padding.Vertical;
                 FitWidths();
             };
+            // don't open with a field's whole text selected
+            Shown += (s, e) => Deselect(this);
+        }
+
+        static void Deselect(Control parent)
+        {
+            foreach (Control c in parent.Controls)
+            {
+                var t = c as FluentTextBox;
+                if (t != null) { t.Box.SelectionStart = t.Box.TextLength; t.Box.SelectionLength = 0; }
+                else Deselect(c);
+            }
         }
 
         protected void FitWidths()
@@ -361,14 +373,12 @@ namespace Rc
             name = Field(Result.Name);
             name.TextChanged += (s, e) => { if (name.Box.Focused) nameTyped = true; UpdatePreview(); };
 
-            Heading("What it does");
+            Heading("Action");
             action = new FluentDropdown(Favorite.ModeNames, Array.IndexOf(Favorite.Modes, Result.Mode)) { Font = Font };
             action.Size = new Size(Math.Max(170, action.GetPreferredSize(Size.Empty).Width), action.GetPreferredSize(Size.Empty).Height);
-            List.Controls.Add(new SettingCard("Action", "Copy, move, back up (7-Zip) or create links", action));
+            List.Controls.Add(new SettingCard("What it does with the files", "Copy, move, back up (7-Zip) or create links", action));
 
-            pick = new ToggleSwitch("", Result.Pick) { ShowLabel = false, AutoSize = true, Font = Font };
-            List.Controls.Add(new SettingCard("Choose the folder each time", "Opens the folder picker instead of always using one folder", pick));
-
+            Heading("Folder");
             var card = new Card { Margin = new Padding(0, 0, 0, 4), Padding = new Padding(16, 12, 16, 12) };
             dest = new FluentTextBox(Result.Destination) { Dock = DockStyle.Fill, Font = Font, BackColor = Theme.Card };
             browse = new FluentButton("Browse...") { Dock = DockStyle.Right, Margin = Padding.Empty, BackColor = Theme.Card };
@@ -377,11 +387,14 @@ namespace Rc
             card.Height = (int)(Font.Height * 2.0) + card.Padding.Vertical;
             browse.Width = browse.GetPreferredSize(Size.Empty).Width;
             List.Controls.Add(card);
-            Note("A folder like D:\\Movies, a network share like \\\\server\\movies, or with variables like %COMPUTERNAME%.");
+            Note("For example D:\\Movies or \\\\server\\movies. Variables like %COMPUTERNAME% work too.");
+
+            pick = new ToggleSwitch("", Result.Pick) { ShowLabel = false, AutoSize = true, Font = Font };
+            List.Controls.Add(new SettingCard("Choose the folder each time", "Opens the folder picker instead of always using the folder above", pick));
 
             Heading("Extra options (optional)");
             extra = Field(Result.Extra);
-            Note("Back up: -mx 0..9 (compression), -zip, -notest, -time.   Links: -type auto|symlink|hard|junction.   Empty = the defaults from Settings.");
+            Note("Leave it empty to use the defaults from Settings. Back up: -mx 0..9 (compression), -zip, -notest, -time. Links: -type auto, symlink, hard or junction.");
 
             preview = new Label { AutoSize = true, ForeColor = Theme.Muted, UseMnemonic = false, MaximumSize = new Size(560, 0), Margin = new Padding(2, 14, 0, 4), Font = new Font("Consolas", 9f) };
             List.Controls.Add(preview);
@@ -424,7 +437,7 @@ namespace Rc
             if (nameTyped) return;
             string leaf = Util.Leaf(dest.Text.Trim().Trim('"'));
             string verb = Mode == JobMode.Backup ? "Back up to " : Mode == JobMode.Link ? "Link in " : Favorite.ModeName(Mode) + " to ";
-            string suggestion = pick.Checked || leaf.Length == 0 ? verb.TrimEnd() + "\u2026" : verb + leaf;
+            string suggestion = pick.Checked ? verb.TrimEnd() + "\u2026" : leaf.Length == 0 ? "" : verb + leaf;
             foreach (var ch in "\\/:*?\"<>|") suggestion = suggestion.Replace(ch.ToString(), "");
             name.Text = suggestion;
         }
