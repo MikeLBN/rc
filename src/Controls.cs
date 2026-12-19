@@ -371,6 +371,143 @@ namespace Rc
         protected override void Dispose(bool disposing) { if (disposing) bold.Dispose(); base.Dispose(disposing); }
     }
 
+    /// <summary>One row of the queue list: the running operation or one waiting in the queue.</summary>
+    public class QueueItem
+    {
+        public string Key;          // queue file name ("" for the running operation)
+        public string File;         // full path of the queue file (null for the running operation)
+        public string Text;
+        public JobMode Mode;
+        public bool Current;
+        public int Number;          // place in the queue (1 = next), 0 for the running operation
+        public override string ToString() { return Text; }
+    }
+
+    /// <summary>The whole queue: the running operation first, then every waiting one, each with its own x to cancel it.</summary>
+    public class QueueView : ListBox
+    {
+        public event Action<QueueItem> CancelClicked;
+        readonly Font bold;
+        int hover = -1;
+        bool hoverX;
+        string signature = "";
+
+        public QueueView()
+        {
+            DrawMode = DrawMode.OwnerDrawFixed;
+            BorderStyle = BorderStyle.None;
+            IntegralHeight = false;
+            BackColor = Theme.Card;
+            ForeColor = Theme.Text;
+            SelectionMode = SelectionMode.None;
+            Font = Theme.UI(9f);
+            bold = Theme.Semi(9f);
+            ItemHeight = 28;
+            Theme.DarkControl(this);
+        }
+
+        public int RowHeight { get { return ItemHeight; } }
+
+        /// <summary>Replaces the rows only when the queue really changed, so the list doesn't flicker or lose its scroll position.</summary>
+        public void SetItems(List<QueueItem> items)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var i in items) sb.Append(i.Current ? "*" : "").Append(i.Number).Append(':').Append(i.Key).Append('|').Append(i.Text).Append('\n');
+            string sig = sb.ToString();
+            if (sig == signature) return;
+            signature = sig;
+            int top = TopIndex;
+            BeginUpdate();
+            Items.Clear();
+            foreach (var i in items) Items.Add(i);
+            if (Items.Count > 0) TopIndex = Math.Max(0, Math.Min(top, Items.Count - 1));
+            EndUpdate();
+            hover = -1;
+        }
+
+        Rectangle XRect(Rectangle row)
+        {
+            int s = row.Height - 6;
+            return new Rectangle(row.Right - s - 2, row.Top + 3, s, s);
+        }
+
+        protected override void OnDrawItem(DrawItemEventArgs e)
+        {
+            var g = e.Graphics;
+            using (var b = new SolidBrush(BackColor)) g.FillRectangle(b, e.Bounds);
+            if (e.Index < 0 || e.Index >= Items.Count) return;
+            var it = (QueueItem)Items[e.Index];
+            var accent = Theme.Accent(it.Mode);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            // row background on hover
+            if (e.Index == hover)
+                using (var path = Theme.Rounded(new RectangleF(e.Bounds.Left, e.Bounds.Top + 1, e.Bounds.Width - 1, e.Bounds.Height - 2), 4))
+                using (var b = new SolidBrush(Color.FromArgb(Theme.Dark ? 22 : 12, Theme.Text))) g.FillPath(b, path);
+
+            // coloured dot (filled = running now)
+            int d = 8, cy = e.Bounds.Top + e.Bounds.Height / 2;
+            var dot = new RectangleF(e.Bounds.Left + 6, cy - d / 2f, d, d);
+            if (it.Current) using (var b = new SolidBrush(accent)) g.FillEllipse(b, dot);
+            else using (var pen = new Pen(accent, 1.6f)) g.DrawEllipse(pen, dot);
+
+            var x = XRect(e.Bounds);
+            int left = e.Bounds.Left + 22;
+            string tag = it.Current ? "Now" : it.Number.ToString();
+            var tagFont = it.Current ? bold : Font;
+            var tagSize = TextRenderer.MeasureText(g, tag, tagFont, new Size(200, e.Bounds.Height), TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            var tagRect = new Rectangle(left, e.Bounds.Top, tagSize.Width + 2, e.Bounds.Height);
+            TextRenderer.DrawText(g, tag, tagFont, tagRect, it.Current ? accent : Theme.Muted, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter);
+            var textRect = new Rectangle(tagRect.Right + 8, e.Bounds.Top, Math.Max(10, x.Left - 8 - tagRect.Right - 8), e.Bounds.Height);
+            TextRenderer.DrawText(g, it.Text, it.Current ? bold : Font, textRect, Theme.Text,
+                                  TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+
+            // the x that cancels this row
+            bool hot = e.Index == hover && hoverX;
+            if (hot)
+                using (var path = Theme.Rounded(new RectangleF(x.X, x.Y, x.Width, x.Height), 4))
+                using (var b = new SolidBrush(Color.FromArgb(Theme.Dark ? 40 : 24, Theme.Red))) g.FillPath(b, path);
+            int m = x.Width / 3;
+            using (var pen = new Pen(hot ? Theme.Red : Theme.Muted, 1.5f))
+            {
+                g.DrawLine(pen, x.Left + m, x.Top + m, x.Right - m, x.Bottom - m);
+                g.DrawLine(pen, x.Right - m, x.Top + m, x.Left + m, x.Bottom - m);
+            }
+        }
+
+        void SetHover(int index, bool onX)
+        {
+            if (index == hover && onX == hoverX) return;
+            if (hover >= 0 && hover < Items.Count) Invalidate(GetItemRectangle(hover));
+            hover = index; hoverX = onX;
+            if (hover >= 0 && hover < Items.Count) Invalidate(GetItemRectangle(hover));
+            Cursor = onX ? Cursors.Hand : Cursors.Default;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            int i = IndexFromPoint(e.Location);
+            if (i == ListBox.NoMatches || i >= Items.Count) { SetHover(-1, false); return; }
+            SetHover(i, XRect(GetItemRectangle(i)).Contains(e.Location));
+        }
+
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); SetHover(-1, false); }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (e.Button != MouseButtons.Left) return;
+            int i = IndexFromPoint(e.Location);
+            if (i == ListBox.NoMatches || i >= Items.Count) return;
+            if (!XRect(GetItemRectangle(i)).Contains(e.Location)) return;
+            var h = CancelClicked;
+            if (h != null) h((QueueItem)Items[i]);
+        }
+
+        protected override void Dispose(bool disposing) { if (disposing) bold.Dispose(); base.Dispose(disposing); }
+    }
+
     /// <summary>Label that never wraps and shows "..." when the text is too long.</summary>
     public class LineLabel : Label
     {

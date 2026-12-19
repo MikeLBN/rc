@@ -30,6 +30,7 @@ static class Tests
     {
         CommandLineTests();
         ParserTests();
+        UiLogicTests();
         if (Environment.OSVersion.Platform == PlatformID.Win32NT) JobTests();
         else Console.WriteLine("(job tests skipped - not Windows)");
         Console.WriteLine();
@@ -96,6 +97,16 @@ static class Tests
         Check(j2.Mode == JobMode.Backup && j2.Destination == "\\\\s\\b" && j2.Compression == 7 && !j2.Test && j2.ArchiveType == "zip"
               && j2.TimeInName && j2.Paths.SequenceEqual(j.Paths), "queue: job round trip");
         Eq("Back up 2 items to b", j.Label(), "queue: label");
+    }
+
+    static void UiLogicTests()
+    {
+        Check(MainForm.ContinuesGraph(100, 101.6), "graph: next queued operation continues the graph");
+        Check(!MainForm.ContinuesGraph(-1, 5), "graph: first operation starts a new graph");
+        Check(!MainForm.ContinuesGraph(100, 300), "graph: an operation long after the last one starts a new graph");
+        Eq("film.mkv - copied to the destination, but the original couldn't be deleted because it is in use by another program. The original is still in D:\\Films.",
+           RobocopyJob.KeptMessage("film.mkv", "D:\\Films", 32), "move in use: log line");
+        Check(RobocopyJob.KeptMessage("a.mkv", "D:\\x", 5).Contains("denied access"), "move denied: log line");
     }
 
     static void ParserTests()
@@ -186,6 +197,26 @@ static class Tests
         Eq("ok", st.Result, "move: result ok");
         Check(File.Exists(Path.Combine(dst, "Film", "film.mkv")) && !File.Exists(Path.Combine(moveSrc, "film.mkv")), "move: moved");
 
+        // move a file that a program has open: it is copied, the original stays, and rc says so truthfully
+        string busyDir = Path.Combine(root, "busy");
+        Directory.CreateDirectory(busyDir);
+        string busy = Path.Combine(busyDir, "busy.mkv");
+        File.WriteAllText(busy, new string('b', 150000));
+        string busyDst = Path.Combine(root, "busydst");
+        Directory.CreateDirectory(busyDst);
+        using (var hold = new FileStream(busy, FileMode.Open, FileAccess.Read, FileShare.Read))   // others may read it, nobody may delete it
+            st = RunJob(Spec(JobMode.Move, busyDst, busy), null);
+        bool arrived = File.Exists(Path.Combine(busyDst, "busy.mkv"));
+        Console.WriteLine("      in-use move: result " + st.Result + ", copied " + arrived + ": " + st.Summary);
+        if (arrived)
+        {
+            Eq("warn", st.Result, "move in use: completed with a warning, not failed");
+            Check(st.Summary.Contains("busy.mkv was copied to the destination") && st.Summary.Contains("in use by another program") && !st.Summary.Contains("failed"),
+                  "move in use: summary says it was copied and the original is in use");
+            Check(File.Exists(busy), "move in use: original still there");
+        }
+        else Check(st.Result == "error" && !st.Summary.Contains("copied to the destination"), "move in use: not copied, so reported as failed");
+
         // a folder into itself is refused
         st = RunJob(Spec(JobMode.Copy, Path.Combine(src, "Season 1"), src), null);
         Eq("error", st.Result, "copy: into itself refused");
@@ -250,6 +281,13 @@ static class Tests
         Eq(1, JobQueue.Files().Length, "queue: added");
         var back = JobQueue.Pop();
         Check(back != null && back.Destination == "\\\\srv\\x" && JobQueue.Files().Length == 0, "queue: popped");
+        JobQueue.Add(q); System.Threading.Thread.Sleep(20); JobQueue.Add(Spec(JobMode.Move, "\\\\srv\\y", "D:\\b")); System.Threading.Thread.Sleep(20); JobQueue.Add(Spec(JobMode.Copy, "\\\\srv\\z", "D:\\c"));
+        var waiting = JobQueue.Files();
+        Check(waiting.Length == 3 && JobQueue.Remove(waiting[1]), "queue: one waiting operation removed");
+        Check(!JobQueue.Remove(waiting[1]), "queue: removing it again does nothing");
+        var first = JobQueue.Pop(); var second = JobQueue.Pop();
+        Check(first != null && first.Destination == "\\\\srv\\x" && second != null && second.Destination == "\\\\srv\\z" && JobQueue.Pop() == null, "queue: the others still run in order");
+        Check(!JobQueue.Remove(Path.Combine(root, "src", "loose.txt")), "queue: never deletes files outside the queue folder");
 
         try { foreach (var d in Directory.GetDirectories(ldir)) Directory.Delete(d); Directory.Delete(root, true); } catch { }
     }

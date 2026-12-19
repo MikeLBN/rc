@@ -16,11 +16,13 @@ namespace Rc
         JobSpec firstJob;
 
         // display
-        LineLabel titleLbl, subLbl, queueLbl, phaseLbl, statusLbl, fileNameLbl, fileInfoLbl;
+        LineLabel titleLbl, subLbl, queueTitleLbl, phaseLbl, statusLbl, fileNameLbl, fileInfoLbl;
         Label pctLbl, speedLbl, resultLbl;
         SpeedGraph graph;
         FlatBar bar, fileBar;
-        Card fileCard;
+        Card fileCard, queueCard;
+        QueueView queueView;
+        int queueRows;
         TableLayoutPanel root;
         readonly ToolTip tip = new ToolTip();
         LogView log;
@@ -37,9 +39,10 @@ namespace Rc
         bool started, asking, paused;
         Process suspended;
         readonly Stopwatch clock = Stopwatch.StartNew();
-        double pauseStart, closeAt = -1, nextAt = -1, lastQueueCheck = -10;
+        double pauseStart, closeAt = -1, nextAt = -1, lastQueueCheck = -10, finishedAt = -1;
+        bool graphContinues, graphHasSpeed;   // the graph carries on from the previous operation of the same queue
         int runCount, good, bad, queueCount;
-        readonly Dictionary<string, string> labels = new Dictionary<string, string>();
+        readonly Dictionary<string, QueueItem> queued = new Dictionary<string, QueueItem>(StringComparer.OrdinalIgnoreCase);
 
         public MainForm(JobSpec first, bool useQueue)
         {
@@ -63,21 +66,21 @@ namespace Rc
             StartPosition = FormStartPosition.CenterScreen;
             ShowIcon = true;
 
-            root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(20, 14, 20, 16), BackColor = Theme.Back };
+            root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 7, Padding = new Padding(20, 14, 20, 16), BackColor = Theme.Back };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 194));   // card: 12+40+6+64+8+10+6+24+12 + 10 margin
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));     // current item card (98 when shown): 12+22+8+5+6+20+12 + 10 margin
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));     // queue card (shown while operations wait)
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // toggles - as tall as they need
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
 
             // header
             var header = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0) };
-            queueLbl = new LineLabel(Theme.UI(8.25f), Theme.ChipText, 22) { Visible = false, BackColor = Theme.Chip, Padding = new Padding(6, 0, 6, 0) };
             subLbl = new LineLabel(Theme.UI(9.75f), Theme.Muted, 22);
             titleLbl = new LineLabel(Theme.Semi(15f), Theme.Text, 34);
-            header.Controls.Add(queueLbl); header.Controls.Add(subLbl); header.Controls.Add(titleLbl);
+            header.Controls.Add(subLbl); header.Controls.Add(titleLbl);
             root.Controls.Add(header, 0, 0);
 
             // overall card
@@ -103,18 +106,26 @@ namespace Rc
             AddStack(fileCard, fileNameLbl, Spacer(8), fileBar, Spacer(6), fileInfoLbl);
             root.Controls.Add(fileCard, 0, 2);
 
+            // queue: the running operation and every waiting one, each with its own x
+            queueCard = new Card { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(12, 8, 6, 8) };
+            queueView = new QueueView { Dock = DockStyle.Fill };
+            queueTitleLbl = new LineLabel(Theme.Semi(9f), Theme.Muted, 22) { Dock = DockStyle.Top, Padding = new Padding(4, 0, 0, 0) };
+            queueCard.Controls.Add(queueView); queueCard.Controls.Add(queueTitleLbl);
+            root.Controls.Add(queueCard, 0, 3);
+            queueView.CancelClicked += CancelQueueItem;
+
             // log
             var logCard = new Card { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 6, 8) };
             log = new LogView { Dock = DockStyle.Fill };
             logCard.Controls.Add(log);
-            root.Controls.Add(logCard, 0, 3);
+            root.Controls.Add(logCard, 0, 4);
 
             // toggles
             var toggles = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(0, 8, 0, 4), Margin = new Padding(0), BackColor = Theme.Back };
             closeOnDoneBox = new ToggleSwitch("Close when done", Settings.GetBool("CloseOnDone", false)) { AutoSize = true, Margin = new Padding(2, 0, 26, 0), ForeColor = Theme.Text };
             onTopBox = new ToggleSwitch("Keep on top", Settings.GetBool("OnTop", false)) { AutoSize = true, Margin = new Padding(0), ForeColor = Theme.Text };
             toggles.Controls.Add(closeOnDoneBox); toggles.Controls.Add(onTopBox);
-            root.Controls.Add(toggles, 0, 4);
+            root.Controls.Add(toggles, 0, 5);
 
             // footer
             var footer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 10, 0, 0), BackColor = Theme.Back };
@@ -125,7 +136,7 @@ namespace Rc
             buttons.Controls.Add(openBtn); buttons.Controls.Add(pauseBtn); buttons.Controls.Add(closeBtn);
             resultLbl = new Label { Dock = DockStyle.Fill, Font = Theme.Semi(9f), TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, AutoEllipsis = true, Padding = new Padding(0, 0, 8, 0) };
             footer.Controls.Add(resultLbl); footer.Controls.Add(buttons);
-            root.Controls.Add(footer, 0, 5);
+            root.Controls.Add(footer, 0, 6);
 
             Controls.Add(root);
             CancelButton = closeBtn;
@@ -149,7 +160,7 @@ namespace Rc
             {
                 if (state == "running")
                 {
-                    string extra = queueCount > 0 ? "\r\n\r\nThe " + queueCount + " queued operation(s) will still run." : "";
+                    string extra = queueCount > 0 ? "\r\n\r\nThe " + queueCount + " queued operation(s) will still run. To drop one, use its x in the queue list." : "";
                     if (Ask("Stop the current operation?\r\nFiles that are already finished are kept." + extra)) RequestCancel();
                 }
                 else Close();
@@ -164,6 +175,27 @@ namespace Rc
             if (fileCard.Visible == on) return;
             fileCard.Visible = on;
             root.RowStyles[2].Height = on ? 98 * DeviceScale : 0;
+        }
+
+        /// <summary>Shows the queue card with room for up to 5 rows (more scroll) and grows the window by the same amount.</summary>
+        void ShowQueueCard(int rows)
+        {
+            rows = Math.Min(rows, 5);
+            if (rows == queueRows) return;
+            float scale = DeviceScale;
+            int oldH = (int)root.RowStyles[3].Height;
+            int newH = rows <= 0 ? 0 : (int)Math.Round((8 + 22 + 8 + 10) * scale) + rows * queueView.ItemHeight + 2;
+            queueRows = rows;
+            queueCard.Visible = rows > 0;
+            root.RowStyles[3].Height = newH;
+            if (WindowState == FormWindowState.Normal && newH != oldH)
+            {
+                var area = Screen.FromControl(this).WorkingArea;
+                int h = Math.Max(MinimumSize.Height, Math.Min(area.Height, Height + newH - oldH));
+                int top = Top;
+                if (top + h > area.Bottom) top = Math.Max(area.Top, area.Bottom - h);
+                SetBounds(Left, top, Width, h);
+            }
         }
 
         float DeviceScale { get { using (var g = CreateGraphics()) return g.DpiX / 96f; } }
@@ -186,6 +218,7 @@ namespace Rc
         {
             base.OnLoad(e);
             TopMost = onTopBox.Checked;
+            queueView.ItemHeight = Math.Max((int)Math.Round(28 * DeviceScale), queueView.Font.Height + 10);
             if (firstJob != null) ApplyLook(firstJob);
             timer.Start();
         }
@@ -252,7 +285,10 @@ namespace Rc
             resultLbl.Text = ""; statusLbl.Text = ""; speedLbl.Text = "";
             bar.Value = 0; pctLbl.Text = "0%";
             ShowFileCard(false);
-            graph.Clear();
+            // the next operation of the same queue carries the graph on; a fresh start clears it
+            graphContinues = ContinuesGraph(finishedAt, clock.Elapsed.TotalSeconds);
+            graphHasSpeed = false;
+            if (!graphContinues) graph.Clear();
             closeBtn.Text = "Cancel"; closeBtn.SetAccent(false, Theme.Accent(j.Mode)); closeBtn.Enabled = true; AcceptButton = null;
             bar.SetState(BarState.Normal); fileBar.SetState(BarState.Normal);
             pauseBtn.Text = "Pause"; pauseBtn.Enabled = true; pauseBtn.Visible = true;
@@ -265,12 +301,20 @@ namespace Rc
             worker = new Thread(job.Run) { IsBackground = true, Name = "rc job" };
             state = "running";
             worker.Start();
+            RefreshQueue();
+        }
+
+        /// <summary>True when an operation starts right after the previous one finished (the queue moving on), so the speed graph keeps its history.</summary>
+        public static bool ContinuesGraph(double lastFinishedAt, double now)
+        {
+            return lastFinishedAt >= 0 && now - lastFinishedAt <= 10;
         }
 
         void FinishJob()
         {
             DrainLog();
             state = "finished";
+            finishedAt = clock.Elapsed.TotalSeconds;
             if (st.Result == "ok") good++; else bad++;
             Color col; string phase;
             switch (st.Result)
@@ -297,6 +341,7 @@ namespace Rc
             paused = false; suspended = null;
             closeBtn.Text = "Close"; closeBtn.SetAccent(true, Theme.Accent(spec.Mode)); closeBtn.Enabled = true; AcceptButton = closeBtn; closeBtn.Focus();
             Text = phase + " - " + WindowTitle(spec);
+            RefreshQueue();
             if (closeOnDoneBox.Checked && st.Result == "ok" && bad == 0 && (!useQueue || JobQueue.Files().Length == 0))
                 closeAt = clock.Elapsed.TotalSeconds + 4;
         }
@@ -355,17 +400,47 @@ namespace Rc
             if (!useQueue) { queueCount = 0; return; }
             var files = JobQueue.Files();
             queueCount = files.Length;
-            if (files.Length == 0) { queueLbl.Visible = false; return; }
-            var names = new List<string>();
+            if (files.Length == 0) { ShowQueueCard(0); queueView.SetItems(new List<QueueItem>()); return; }
+            var items = new List<QueueItem>();
+            bool running = state == "running" && spec != null && st != null && !st.Done;
+            if (running) items.Add(new QueueItem { Key = "", Text = spec.Label(), Mode = spec.Mode, Current = true });
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int n = 0;
             foreach (var f in files)
             {
                 string key = Path.GetFileName(f);
-                string lbl;
-                if (!labels.TryGetValue(key, out lbl)) { var j = JobQueue.Read(f); lbl = j != null ? j.Label() : "?"; labels[key] = lbl; }
-                names.Add(lbl);
+                seen.Add(key);
+                QueueItem cached;
+                if (!queued.TryGetValue(key, out cached))
+                {
+                    var j = JobQueue.Read(f);
+                    cached = new QueueItem { Key = key, File = f, Text = j != null ? j.Label() : "?", Mode = j != null ? j.Mode : JobMode.Copy };
+                    queued[key] = cached;
+                }
+                items.Add(new QueueItem { Key = key, File = f, Text = cached.Text, Mode = cached.Mode, Number = ++n });
             }
-            queueLbl.Text = string.Format("Up next ({0}):  {1}", files.Length, string.Join(Util.Dot, names));
-            queueLbl.Visible = true;
+            foreach (var k in queued.Keys.Where(k => !seen.Contains(k)).ToList()) queued.Remove(k);
+            queueTitleLbl.Text = files.Length == 1 ? "Queue" + Util.Dot + "1 waiting" : "Queue" + Util.Dot + files.Length + " waiting";
+            queueView.SetItems(items);
+            ShowQueueCard(items.Count);
+        }
+
+        /// <summary>The x on a queue row: the running operation is stopped like the Cancel button does, a waiting one is simply taken out of the queue.</summary>
+        void CancelQueueItem(QueueItem it)
+        {
+            if (it.Current)
+            {
+                if (state != "running" || st == null || st.Done) return;
+                if (Ask("Stop the current operation?\r\nFiles that are already finished are kept.\r\n\r\nThe waiting operations will still run.")) RequestCancel();
+                return;
+            }
+            if (JobQueue.Remove(it.File))
+            {
+                log.Append(new LogEntry(LogKind.Info, "Removed from the queue: " + it.Text));
+                Log.Write("info", "removed from the queue: " + it.Text);
+            }
+            RefreshQueue();
+            if (queueCount == 0) nextAt = -1;
         }
 
         // ------------------------------------------------------------------ 5x per second
@@ -431,7 +506,9 @@ namespace Rc
                     }
                     if (st.Running)
                     {
-                        graph.Add(st.Speed);
+                        // a continued graph skips the new operation's first zero readings (the meter needs half a second), so the line doesn't dip
+                        if (st.Speed > 0) graphHasSpeed = true;
+                        if (!graphContinues || graphHasSpeed) graph.Add(st.Speed);
                         speedLbl.Text = Util.Size(st.Speed) + "/s";
                     }
                     if (st.Done) { FinishJob(); nextAt = -1; }

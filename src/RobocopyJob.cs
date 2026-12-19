@@ -17,16 +17,19 @@ namespace Rc
         public static readonly Regex RxFile = new Regex(@"^\s*(?<cls>[^\t\d]*?)\s*\t+\s*(?<size>\d+)\s*\t(?<name>.+)$");
         public static readonly Regex RxPct = new Regex(@"^\s*(?<pct>\d+(?:[\.,]\d+)?)%\s*$");
         public static readonly Regex RxError = new Regex(@"\s\S+\s+\d+\s+\(0x[0-9A-Fa-f]{8}\)");
+        static readonly Regex RxErrorCode = new Regex(@"\s(?<code>\d+)\s+\(0x[0-9A-Fa-f]{8}\)");
         static readonly string[] BaseOptions = { "/J", "/R:2", "/W:5", "/DCOPY:T", "/BYTES", "/FP", "/NDL", "/NJH", "/NJS" };
         // NOTE: never /MT - multithreaded robocopy prints no progress.
 
         static string RoboExe { get { return Path.Combine(Environment.SystemDirectory, "robocopy.exe"); } }
 
         class RoboRun { public List<string> Args; public List<string> Check; public string Dest, SrcRoot; }
-        class Cur { public string Name; public long Size; public double Pct, Start; public bool Failed; }
+        class Cur { public string Name; public long Size; public double Pct, Start; public bool Failed, Copied; public int Errors, LastError; public RoboRun Run; }
 
         long total, done;
-        int files, idx, ok, failed, errors;
+        int files, idx, ok, failed, errors, kept;   // kept = moved files that were copied but whose original couldn't be deleted
+        string keptReason = "", keptName = "", keptOneReason = "";
+        RoboRun curRun;
         Cur cur;
         double lastUi = -1;
         readonly RateMeter rate = new RateMeter(5);
@@ -164,6 +167,7 @@ namespace Rc
                 foreach (var run in runs)
                 {
                     if (S.Cancel) { cancelled = true; break; }
+                    curRun = run;
                     var p = Start(RoboExe, string.Join(" ", run.Args), false, OemEncoding);
                     bool expectMsg = false;
                     string line;
@@ -203,8 +207,20 @@ namespace Rc
 
             S.Status = "";
             if (cancelled) S.Finish("cancelled", string.Format("Cancelled - {0} of {1} file(s) {2}.", ok, files, Word));
-            else if (exitCode >= 8 || errors > 0 || failed > 0)
-                S.Finish("error", string.Format("Finished with errors - {0} of {1} file(s) {2}, {3} failed.", ok, files, Word, failed));
+            else if (exitCode >= 16 || errors > 0 || failed > 0 || (exitCode >= 8 && kept == 0))
+            {
+                string keptText = kept > 0 ? string.Format(" {0} more file(s) were copied, but their originals couldn't be deleted{1}.", kept, keptReason) : "";
+                S.Finish("error", string.Format("Finished with errors - {0} of {1} file(s) {2}, {3} failed.{4}", ok, files, Word, failed, keptText));
+            }
+            else if (kept > 0)
+            {
+                string others = left > kept ? string.Format(" {0} other file(s) are also still in the source (skipped or already on the destination).", left - kept) : "";
+                string moved = ok > 0 ? ok + " file(s) moved. " : "";
+                string keptText = kept == 1
+                    ? string.Format("{0} was copied to the destination, but the original couldn't be deleted{1}, so it is still in the source too.", keptName, keptOneReason)
+                    : string.Format("{0} file(s) were copied to the destination, but their originals couldn't be deleted{1}, so they are still in the source too.", kept, keptReason);
+                S.Finish("warn", moved + keptText + others);
+            }
             else if (IsMove && left > 0)
                 S.Finish("warn", string.Format("{0} file(s) moved, but {1} file(s) are still in the source (skipped, already on the destination, or in use).", ok, left));
             else
@@ -238,6 +254,58 @@ namespace Rc
             return c;
         }
 
+        /// <summary>The original is still there and the destination holds a complete copy of it.</summary>
+        bool CopiedButKept(Cur c)
+        {
+            try
+            {
+                if (!c.Copied || c.Run == null || !File.Exists(c.Name)) return false;
+                var src = new FileInfo(c.Name);
+                var dst = new FileInfo(DestFor(c.Run, c.Name));
+                // robocopy gives a half-done copy its full size up front, but the source's time only once it's finished
+                return dst.Exists && dst.Length == c.Size && src.Length == c.Size &&
+                       Math.Abs((dst.LastWriteTimeUtc - src.LastWriteTimeUtc).TotalSeconds) <= 2;
+            }
+            catch { return false; }
+        }
+
+        static string DestFor(RoboRun run, string srcPath)
+        {
+            string root = run.SrcRoot.TrimEnd('\\');
+            string rel = srcPath.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase) ? srcPath.Substring(root.Length + 1) : Util.Leaf(srcPath);
+            return run.Dest.TrimEnd('\\') + "\\" + rel;
+        }
+
+        /// <summary>Why Windows refused to delete the original, from robocopy's error number.</summary>
+        public static string DeleteFailReason(int code)
+        {
+            switch (code)
+            {
+                case 32: case 33: return " because they are in use by another program";
+                case 5: return " because Windows denied access to them";
+                case 0: return "";
+                default: return " (Windows error " + code + ")";
+            }
+        }
+
+        static string OneReason(int code)
+        {
+            switch (code)
+            {
+                case 32: case 33: return " because it is in use by another program";
+                case 5: return " because Windows denied access to it";
+                case 0: return "";
+                default: return " (Windows error " + code + ")";
+            }
+        }
+
+        /// <summary>Log line for a moved file that arrived on the destination but whose original is still in the source.</summary>
+        public static string KeptMessage(string leaf, string folder, int code)
+        {
+            return leaf + " - copied to the destination, but the original couldn't be deleted" + OneReason(code) +
+                   ". The original is still in " + (folder.Length > 0 ? folder : "the source") + ".";
+        }
+
         public static int CountFiles(string dir)
         {
             int n = 0;
@@ -255,15 +323,24 @@ namespace Rc
             if (RxError.IsMatch(line))
             {
                 errors++;
-                S.Add(LogKind.Err, line.Trim());
-                if (cur != null) cur.Failed = true;
+                // when moving, an error after the file reached 100% is robocopy failing to delete the original - the copy itself is fine
+                bool afterCopy = IsMove && cur != null && cur.Pct >= 100;
+                S.Add(afterCopy ? LogKind.Warn : LogKind.Err, line.Trim());
+                if (cur != null)
+                {
+                    cur.Failed = true; cur.Errors++;
+                    if (afterCopy) cur.Copied = true;
+                    var cm = RxErrorCode.Match(line);
+                    int code;
+                    if (cm.Success && int.TryParse(cm.Groups["code"].Value, out code)) cur.LastError = code;
+                }
                 expectMsg = true;
                 return;
             }
             if (expectMsg)
             {
                 string msg = line.Trim();
-                if (msg.Length > 0) S.Add(LogKind.Err, msg);
+                if (msg.Length > 0) S.Add(cur != null && cur.Copied && IsMove ? LogKind.Warn : LogKind.Err, msg);
                 expectMsg = false;
                 return;
             }
@@ -286,7 +363,7 @@ namespace Rc
                 if (cur != null && cur.Name == name) { cur.Pct = 0; return; }  // same file again = retry
                 CompleteFile();
                 idx++;
-                cur = new Cur { Name = name, Size = size, Start = Clock.Elapsed.TotalSeconds };
+                cur = new Cur { Name = name, Size = size, Start = Clock.Elapsed.TotalSeconds, Run = curRun };
                 return;
             }
             string t = line.Trim();
@@ -299,7 +376,18 @@ namespace Rc
             if (c == null) return;
             cur = null;
             string leaf = Util.Leaf(c.Name);
-            if (c.Failed)
+            if (c.Failed && IsMove && CopiedButKept(c))
+            {
+                // the file is on the destination; only deleting the original failed (usually because a program has it open)
+                done += c.Size;
+                kept++;
+                errors -= c.Errors;
+                string why = DeleteFailReason(c.LastError);
+                if (keptReason.Length == 0 || keptReason == why) keptReason = why; else keptReason = " (see the messages above)";
+                keptName = leaf; keptOneReason = OneReason(c.LastError);
+                S.Add(LogKind.Warn, KeptMessage(leaf, Util.Parent(c.Name), c.LastError));
+            }
+            else if (c.Failed)
             {
                 total -= c.Size;                   // don't wait for bytes that will never come
                 failed++;

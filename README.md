@@ -81,7 +81,8 @@ Start menu **rc** (or `rc.exe` without arguments) > **Settings**, or `rc.exe -se
 - Overall and per-file progress, speed graph, ETA, taskbar progress, log of every file
 - **Pause / Resume** (freezes robocopy or 7-Zip), **Cancel**
 - **Files already exist?** Replace all, skip all, replace only if yours is newer, or choose per file
-- **Queue:** anything started while a window is busy is queued and runs next (links run straight away)
+- **Queue:** anything started while a window is busy is queued and runs next (links run straight away). The window lists the whole queue, the running operation first, and the x on each row cancels it; the speed graph carries on across the operations of one queue
+- **Moving files that are in use:** if a program has a file open, rc copies it but can't delete the original; it says exactly that (copied, original still in the source because it is in use) instead of reporting a failure
 - **Close when done**, **Keep on top**
 - Move deletes a source file only after it was copied; a cancelled or broken backup archive is removed
 

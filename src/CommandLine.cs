@@ -305,6 +305,19 @@ namespace Rc
             return null;
         }
 
+        /// <summary>Takes one waiting operation out of the queue. False if it was already gone (started or removed).</summary>
+        public static bool Remove(string file)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(file) || !File.Exists(file)) return false;
+                if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(file)), Path.GetFullPath(Dir), StringComparison.OrdinalIgnoreCase)) return false;
+                File.Delete(file);
+                return true;
+            }
+            catch { return false; }
+        }
+
         public static void Clear()
         {
             foreach (var f in Files()) { try { File.Delete(f); } catch { } }
