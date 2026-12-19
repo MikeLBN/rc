@@ -6,24 +6,26 @@ Native Windows only: C# on .NET Framework 4.8 (built into Windows 10/11), compil
 
 ## Install
 
-**One line** - paste into a Command Prompt (`cmd`); it downloads the latest release and runs its installer:
-
-```
-cd /d "%TEMP%" && curl -fsSL -o rc.zip https://github.com/MikeLBN/rc/releases/latest/download/rc.zip && (rd /s /q rc-setup 2>nul & mkdir rc-setup) && tar -xf rc.zip -C rc-setup && rc-setup\install.cmd
-```
-
-(`curl` and `tar` are built into Windows 10 and 11. The same line also updates an existing install.)
-
-**Or by hand:**
-
 1. Download `rc.zip` from **Releases** and unzip it.
-2. Double-click **`install.cmd`**. It copies rc to `%LOCALAPPDATA%\Programs\rc`, adds the right-drag menu and an **rc** Start menu entry, and offers to restart Explorer. To install somewhere else, run it from a command prompt with the folder: `install.cmd "C:\Tools\rc"`.
+2. Double-click **`rc.exe`**. The **Setup** window opens: pick the folder (default `%LOCALAPPDATA%\Programs\rc`) and what rc adds to Windows, then click **Install**:
+   - **Right-drag menu** - RC Copy, RC Move, RC Link, RC Backup (each can be left out, or grouped in an **rc** submenu)
+   - **Start menu** - an **rc** entry with settings, help and updates
+   - **Send To: RC Copy to… and RC Move to…** - choose the folder each time
+   - **Installed apps** - rc shows up in Windows Settings > Apps, so it can be uninstalled from there
 
-No admin rights needed - everything is per user.
+No admin rights needed - everything is per user. Running Setup from a newer download over an installed rc updates it and keeps your settings and Send To favorites.
+
+**One line** - paste into a Command Prompt (`cmd`); it downloads the latest release and opens Setup:
+
+```
+cd /d "%TEMP%" && curl -fsSL -o rc.zip https://github.com/MikeLBN/rc/releases/latest/download/rc.zip && (rd /s /q rc-setup 2>nul & mkdir rc-setup) && tar -xf rc.zip -C rc-setup && start "" rc-setup\rc.exe -setup
+```
+
+**Change what's installed:** Start menu **rc** > **Settings** > **Open Setup** (or `rc.exe -setup`), switch parts on or off, **Apply**.
 
 **Update:** run `rc.exe -update`, or open rc's help window (start `rc.exe` without arguments) and click **Check for updates**. It downloads the newest release, replaces the files in place - even while Explorer is using the right-drag menu - and offers to restart Explorer so the new menu is loaded.
 
-**Uninstall:** double-click **`uninstall.cmd`** in the install folder. It removes the right-drag menu, offers to restart Explorer (needed before `rc-shell.dll` can be deleted), deletes the folder and asks whether to keep your settings and logs.
+**Uninstall:** Windows Settings > Apps > Installed apps > **rc** > Uninstall, or **Uninstall** in Setup, or `rc.exe -uninstall`. It asks whether to remove your Send To favorites and your settings and logs, offers to restart Explorer (needed before `rc-shell.dll` can be deleted) and deletes rc's own files - other files in the folder are left alone.
 
 ## Command line
 
@@ -42,9 +44,11 @@ rc.exe -link   <folder> <files/folders...>    create links in <folder>
 - Defaults for these come from the **Settings** window; options on the command line override them.
 - `rc.exe` alone shows the help.
 
-### Send To
+### Send To favorites
 
-Create shortcuts in `shell:sendto` - Explorer adds the selected files at the end:
+Start menu **rc** > **Settings** > **Send To favorites**: **Add favorite**, then give it a name (what Send To shows), the action (copy, move, back up, create links) and the folder - or **Choose the folder each time**. **Edit** and **Remove** are on each favorite; **Save** writes them. Windows lists Send To entries by name.
+
+Each favorite is a shortcut in `shell:sendto` that runs rc - Explorer adds the selected files at the end. Shortcuts you made by hand show up in the list too:
 
 | Shortcut name | Target |
 |---|---|
@@ -65,16 +69,18 @@ Right-drag files or folders onto a folder:
 | **RC Link** | creates links to them there (link type from Settings) |
 | **RC Backup** | 7-Zips them all into one archive in that folder: `Name_yyyy-MM-dd.7z`, named after the item (one item) or the folder they came from (several) - options from Settings |
 
-`install.cmd` sets it up; by hand: `rc.exe -register` (`-quiet`: no message) and `rc.exe -unregister`. `rc-shell.dll` must stay next to `rc.exe`; run `-register` again if you move them. Explorer keeps the DLL loaded until it restarts.
+Setup adds it; by hand: `rc.exe -register` (`-quiet`: no message) and `rc.exe -unregister`. `rc-shell.dll` must stay next to `rc.exe`; run `-register` again if you move them. Explorer keeps the DLL loaded until it restarts.
 
 ### Settings
 
 Start menu **rc** (or `rc.exe` without arguments) > **Settings**, or `rc.exe -settings`:
 
+- **Send To favorites** - add, edit and remove them (see above)
 - **Right-drag menu** - which of RC Copy / Move / Link / Backup appear, optionally grouped in an **rc** submenu
 - **Backup** - compression (store to ultra), 7z or zip, test each archive, always add the time to the name
 - **Links** - ask each time, automatic, symbolic link, hard link or junction
 - **Window** - theme (same as Windows, light, dark), close when done, keep on top
+- **Installation** - where rc is installed, and **Open Setup** to change what's installed or uninstall
 
 ## The window
 
@@ -86,7 +92,7 @@ Start menu **rc** (or `rc.exe` without arguments) > **Settings**, or `rc.exe -se
 - **Close when done**, **Keep on top**
 - Move deletes a source file only after it was copied; a cancelled or broken backup archive is removed
 
-- **Dark mode** follows Windows' app setting (Settings > Personalisation > Colours). To force one, put `Theme=dark` or `Theme=light` in `%LOCALAPPDATA%\rc\settings.ini`.
+- **Dark mode** follows Windows' app setting (Settings > Personalization > Colors). To force one, put `Theme=dark` or `Theme=light` in `%LOCALAPPDATA%\rc\settings.ini`.
 
 Settings, logs (`logs\yyyy-MM-dd.log`) and the queue live in `%LOCALAPPDATA%\rc`.
 

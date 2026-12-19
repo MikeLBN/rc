@@ -42,9 +42,17 @@ jobs:
         shell: cmd
         run: build.bat
 
-      - name: Run the tests (real robocopy, 7-Zip and mklink jobs)
+      - name: Run the tests (real robocopy, 7-Zip and mklink jobs, install / uninstall, windows)
         shell: cmd
         run: build\Tests.exe
+
+      - name: Upload pictures of the windows
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: build/shots/*.png
+          if-no-files-found: ignore
 
       - name: Check rc-shell.dll exports
         shell: cmd
@@ -70,5 +78,5 @@ jobs:
         run: |
           $tag = "v${{ steps.ver.outputs.version }}"
           $sha = "${{ github.sha }}".Substring(0, 7)
-          $notes = "rc $tag, built from commit $sha.`n`nUnzip and run **install.cmd**. Already installed? Run ``rc.exe -update`` or use *Check for updates* in rc's help window."
+          $notes = "rc $tag, built from commit $sha.`n`nUnzip and double-click **rc.exe** to open Setup. Already installed? Run ``rc.exe -update`` or use *Check for updates* in rc's help window."
           gh release create $tag rc.zip --title "rc $tag" --notes $notes --target "${{ github.sha }}" --latest

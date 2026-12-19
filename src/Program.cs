@@ -25,11 +25,17 @@ namespace Rc
             if (parsed.Error != null) { Application.Run(new HelpForm(parsed.Error)); return 2; }
             switch (parsed.Command)
             {
-                case "help": Application.Run(new HelpForm(null)); return 0;
+                case "help":
+                    // rc.exe started without arguments from a folder it isn't installed in (e.g. the unzipped download): setup
+                    if (parsed.NoArgs && !Installer.RunningInstalled) Application.Run(new SetupForm());
+                    else Application.Run(new HelpForm(null));
+                    return 0;
                 case "register": return ShellRegistration.Register(!parsed.Quiet) ? 0 : 1;
                 case "unregister": return ShellRegistration.Unregister(!parsed.Quiet) ? 0 : 1;
                 case "update": Updater.CheckAndUpdate(null, "-help"); return 0;
                 case "settings": using (var f = new SettingsForm()) f.ShowDialog(); return 0;
+                case "setup": Application.Run(new SetupForm()); return 0;
+                case "uninstall": SetupForm.RunUninstall(null); return 0;
             }
 
             var job = parsed.Job;
@@ -88,8 +94,6 @@ namespace Rc
         const string Name = "rc - RC Copy / RC Move";
         static readonly string[] Targets = { "Directory", "Drive" };   // same places as 7-Zip uses
 
-        public static string DllPath { get { return Path.Combine(AppPaths.ExeDir, "rc-shell.dll"); } }
-
         public static bool IsRegistered
         {
             get
@@ -99,28 +103,46 @@ namespace Rc
             }
         }
 
+        /// <summary>Registers rc-shell.dll in <paramref name="dir"/> as the right-drag handler. Throws if it can't.</summary>
+        public static void RegisterIn(string dir)
+        {
+            string dll = Path.Combine(dir, "rc-shell.dll");
+            if (!File.Exists(dll)) throw new Exception("rc-shell.dll was not found next to rc.exe:\r\n" + dll);
+            if (!Environment.Is64BitOperatingSystem) throw new Exception("rc-shell.dll is built for 64-bit Windows.");
+            using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\CLSID\" + Clsid))
+            {
+                k.SetValue("", Name);
+                using (var ip = k.CreateSubKey("InprocServer32"))
+                {
+                    ip.SetValue("", dll);
+                    ip.SetValue("ThreadingModel", "Apartment");
+                }
+            }
+            foreach (var t in Targets)
+                using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\" + t + @"\shellex\DragDropHandlers\rc"))
+                    k.SetValue("", Clsid);
+            using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved"))
+                k.SetValue(Clsid, Name);
+            Native.SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);   // SHCNE_ASSOCCHANGED
+        }
+
+        /// <summary>Removes the right-drag handler registration (the menu settings stay).</summary>
+        public static void RemoveRegistration()
+        {
+            foreach (var t in Targets) Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\" + t + @"\shellex\DragDropHandlers\rc", false);
+            Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\CLSID\" + Clsid, false);
+            using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved", true))
+                if (k != null) k.DeleteValue(Clsid, false);
+            Native.SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
+        }
+
+        /// <summary>rc.exe -register: right-drag menu (and Start menu entry) for this rc.exe.</summary>
         public static bool Register(bool showMessage)
         {
             try
             {
-                if (!File.Exists(DllPath)) throw new Exception("rc-shell.dll was not found next to rc.exe:\r\n" + DllPath);
-                if (!Environment.Is64BitOperatingSystem) throw new Exception("rc-shell.dll is built for 64-bit Windows.");
-                using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\CLSID\" + Clsid))
-                {
-                    k.SetValue("", Name);
-                    using (var ip = k.CreateSubKey("InprocServer32"))
-                    {
-                        ip.SetValue("", DllPath);
-                        ip.SetValue("ThreadingModel", "Apartment");
-                    }
-                }
-                foreach (var t in Targets)
-                    using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\" + t + @"\shellex\DragDropHandlers\rc"))
-                        k.SetValue("", Clsid);
-                using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved"))
-                    k.SetValue(Clsid, Name);
-                Native.SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);   // SHCNE_ASSOCCHANGED
-                StartMenuShortcut(true);
+                RegisterIn(AppPaths.ExeDir);
+                try { ShellLink.Write(Installer.StartMenuLink, Path.Combine(AppPaths.ExeDir, "rc.exe"), "", AppPaths.ExeDir, "rc - settings, help and updates"); } catch { }
                 if (showMessage)
                     MessageBox.Show("Right-drag files onto a folder: the menu now has\r\n\r\n    RC Copy, RC Move, RC Link, RC Backup\r\n    (choose which in rc's Settings)\r\n\r\n" +
                                     "It uses rc.exe from:\r\n" + AppPaths.ExeDir + "\r\n\r\nIf you move rc.exe and rc-shell.dll, run  rc.exe -register  again.",
@@ -134,37 +156,13 @@ namespace Rc
             }
         }
 
-        /// <summary>Start menu entry "rc" (opens rc's main window: help, Settings, Check for updates).</summary>
-        static void StartMenuShortcut(bool create)
-        {
-            string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "rc.lnk");
-            try
-            {
-                if (!create) { if (File.Exists(lnk)) File.Delete(lnk); return; }
-                var type = Type.GetTypeFromProgID("WScript.Shell");
-                object shell = Activator.CreateInstance(type);
-                object sc = type.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { lnk });
-                var st = sc.GetType();
-                string exe = Path.Combine(AppPaths.ExeDir, "rc.exe");
-                st.InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { exe });
-                st.InvokeMember("WorkingDirectory", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { AppPaths.ExeDir });
-                st.InvokeMember("Description", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { "rc - settings, help and updates" });
-                st.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, sc, null);
-            }
-            catch { }
-        }
-
+        /// <summary>rc.exe -unregister: removes the right-drag menu and the Start menu entry.</summary>
         public static bool Unregister(bool showMessage)
         {
             try
             {
-                foreach (var t in Targets) Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\" + t + @"\shellex\DragDropHandlers\rc", false);
-                Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\CLSID\" + Clsid, false);
-                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved", true))
-                    if (k != null) k.DeleteValue(Clsid, false);
-                Native.SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
-                StartMenuShortcut(false);
-                MenuSettings.Remove();
+                RemoveRegistration();
+                try { if (File.Exists(Installer.StartMenuLink)) File.Delete(Installer.StartMenuLink); } catch { }
                 if (showMessage)
                     MessageBox.Show("The right-drag menu entries were removed.\r\n\r\nExplorer may keep rc-shell.dll loaded until you sign out or restart Explorer - only then can the file be deleted.",
                                     "rc", MessageBoxButtons.OK, MessageBoxIcon.Information);

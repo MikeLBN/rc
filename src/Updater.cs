@@ -15,7 +15,7 @@ namespace Rc
     public static class Updater
     {
         public const string Repo = "MikeLBN/rc";
-        static readonly string[] Files = { "rc.exe", "rc-shell.dll", "README.md", "install.cmd", "uninstall.cmd" };
+        static string[] Files { get { return Installer.Files; } }
 
         public static string CurrentVersion { get { return BuildInfo.Version == "0.0.0" ? "development build" : "v" + BuildInfo.Version; } }
 
@@ -108,7 +108,8 @@ namespace Rc
                 Cursor.Current = Cursors.Default;
 
                 bool registered = ShellRegistration.IsRegistered;
-                if (registered) ShellRegistration.Register(false);     // same place, refresh the registration
+                if (registered) try { ShellRegistration.RegisterIn(dir); } catch { }     // same place, refresh the registration
+                Installer.RefreshAppsEntry();
                 if (registered)
                 {
                     string msg = "rc was updated to " + tag + ".\r\n\r\nExplorer still uses the old right-drag menu until it restarts.\r\nRestart Explorer now? (Open Explorer windows will close.)";

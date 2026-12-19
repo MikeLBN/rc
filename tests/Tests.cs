@@ -7,7 +7,7 @@ using System.Linq;
 using System.Text;
 using Rc;
 
-static class Tests
+static partial class Tests
 {
     static int passed, failed;
 
@@ -26,12 +26,14 @@ static class Tests
 
     static ParsedArgs P(string cmd) { return CommandLine.Parse(CommandLine.Tokenize(cmd)); }
 
+    [STAThread]
     static int Main()
     {
         CommandLineTests();
         ParserTests();
         UiLogicTests();
-        if (Environment.OSVersion.Platform == PlatformID.Win32NT) JobTests();
+        FavoriteLogicTests();
+        if (Environment.OSVersion.Platform == PlatformID.Win32NT) { JobTests(); SetupTestsOnWindows(); }
         else Console.WriteLine("(job tests skipped - not Windows)");
         Console.WriteLine();
         Console.WriteLine(failed == 0 ? "ALL PASSED (" + passed + ")" : failed + " FAILED, " + passed + " passed");

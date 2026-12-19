@@ -125,6 +125,7 @@ namespace Rc
             return new Size(w, Math.Max((int)Math.Ceiling(TrackH * k) + 4, Font.Height + 4));
         }
         protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); if (AutoSize) Size = GetPreferredSize(Size.Empty); }
+        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
         protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); if (AutoSize) Size = GetPreferredSize(Size.Empty); }
         protected override void OnCreateControl() { base.OnCreateControl(); if (AutoSize) Size = GetPreferredSize(Size.Empty); }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
@@ -190,6 +191,7 @@ namespace Rc
             return new Size(box + Font.Height / 2 + TextRenderer.MeasureText(Text, Font).Width + 4, box + 6);
         }
         protected override void OnCreateControl() { base.OnCreateControl(); if (AutoSize) Size = GetPreferredSize(Size.Empty); }
+        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnClick(EventArgs e) { Focus(); Checked = !Checked; base.OnClick(e); }
@@ -205,17 +207,17 @@ namespace Rc
             var r = new RectangleF(1, y, box - 1, box - 1);
             if (on)
             {
-                Fluent.FillRound(g, hover ? Fluent.Hover(Accent) : Accent, r, 4 * k);
+                Fluent.FillRound(g, !Enabled ? Fluent.Disabled : hover ? Fluent.Hover(Accent) : Accent, r, 4 * k);
                 using (var pen = new Pen(Theme.OnAccent, 1.6f * k) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
                     g.DrawLines(pen, new[] { new PointF(r.X + box * 0.24f, y + box * 0.52f), new PointF(r.X + box * 0.42f, y + box * 0.70f), new PointF(r.X + box * 0.76f, y + box * 0.32f) });
             }
             else
             {
                 Fluent.FillRound(g, hover ? Fluent.FillHover : Fluent.Fill, r, 4 * k);
-                Fluent.DrawRound(g, Fluent.StrokeStrong, r, 4 * k, 1f);
+                Fluent.DrawRound(g, Enabled ? Fluent.StrokeStrong : Fluent.Disabled, r, 4 * k, 1f);
             }
             if (Focused && ShowFocusCues) Fluent.DrawRound(g, Theme.Text, new RectangleF(0, y - 1, box + 1, box + 1), 5 * k, 1.2f);
-            TextRenderer.DrawText(g, Text, Font, new Rectangle((int)(box + Font.Height / 2), 0, Width - (int)box, Height), Theme.Text,
+            TextRenderer.DrawText(g, Text, Font, new Rectangle((int)(box + Font.Height / 2), 0, Width - (int)box, Height), Enabled ? Theme.Text : Fluent.Disabled,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         }
     }
@@ -414,6 +416,47 @@ namespace Rc
             int maxW = Math.Max(10, control.Left - pad - Sc(12));
             title.AutoSize = false; title.Bounds = new Rectangle(pad, y, maxW, th); title.AutoEllipsis = true;
             if (desc != null) { desc.AutoSize = false; desc.Bounds = new Rectangle(pad, y + th + gap, maxW, dh); desc.AutoEllipsis = true; }
+        }
+    }
+
+    /// <summary>Windows 11 text box: rounded field, accent line at the bottom while it has focus.</summary>
+    public class FluentTextBox : Control
+    {
+        public readonly TextBox Box;
+        public FluentTextBox(string text)
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Box = new TextBox { BorderStyle = BorderStyle.None, Text = text ?? "", BackColor = Fluent.Fill, ForeColor = Theme.Text };
+            Controls.Add(Box);
+            Box.GotFocus += (s, e) => Invalidate();
+            Box.LostFocus += (s, e) => Invalidate();
+            Box.TextChanged += (s, e) => OnTextChanged(e);
+        }
+        public override string Text { get { return Box != null ? Box.Text : base.Text; } set { if (Box != null) Box.Text = value; else base.Text = value; } }
+        public override Size GetPreferredSize(Size proposed) { return new Size(Font.Height * 16, (int)(Font.Height * 2.0)); }
+        protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); Box.Font = Font; PerformLayout(); }
+        protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Box.Enabled = Enabled; Box.BackColor = Enabled ? Fluent.Fill : Theme.Card; Invalidate(); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Box.Focus(); }
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);
+            int pad = Font.Height / 2 + 2;
+            Box.Bounds = new Rectangle(pad, (Height - Box.PreferredHeight) / 2, Math.Max(10, Width - pad * 2), Box.PreferredHeight);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
+            float k = Fluent.Scale(g);
+            var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            Fluent.FillRound(g, Enabled ? Fluent.Fill : Theme.Card, r, 4 * k);
+            Fluent.DrawRound(g, Fluent.Stroke, r, 4 * k, 1f);
+            if (Box.Focused)
+            {
+                g.SmoothingMode = SmoothingMode.None;
+                using (var b = new SolidBrush(Theme.Accent(JobMode.Copy))) g.FillRectangle(b, 4 * k, Height - 2 * k - 1, Width - 8 * k, 2 * k);
+            }
         }
     }
 }

@@ -1,6 +1,10 @@
 // rc.exe - Settings window (rc.exe -settings).
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
+using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -38,11 +42,16 @@ namespace Rc
     }
 
     /// <summary>Settings, laid out like Windows 11 Settings: cards with a description and the control on the right.</summary>
-    public class SettingsForm : ThemedForm
+    public class SettingsForm : CardsForm
     {
         readonly ToggleSwitch mCopy, mMove, mLink, mBackup, mSub, bTest, bTime, wClose, wTop;
         readonly FluentDropdown bLevel, bFormat, lType, wTheme;
-        readonly FlowLayoutPanel list;
+        readonly FlowLayoutPanel favPanel;
+        readonly Label notRegistered;
+        SettingCard installCard;
+        readonly string favFolder = Favorites.Folder;
+        readonly List<Favorite> originalFavs;
+        readonly List<Favorite> favs;
         static readonly int[] Levels = { 0, 1, 3, 5, 7, 9 };
         static readonly string[] LevelNames = { "Store (no compression)", "Fastest", "Fast", "Normal", "Maximum", "Ultra" };
         static readonly string[] LinkTypes = { "ask", "auto", "symlink", "hard", "junction" };
@@ -50,23 +59,27 @@ namespace Rc
         static readonly string[] Themes = { "system", "light", "dark" };
         static readonly string[] ThemeNames = { "Same as Windows", "Light", "Dark" };
 
-        public SettingsForm()
+        public SettingsForm() : base("rc - Settings", new Size(660, 760))
         {
             SuspendLayout();
-            AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Dpi;
-            Font = Theme.UI(9.75f);
-            Text = "rc - Settings";
-            ClientSize = new Size(640, 720);
-            MinimumSize = new Size(520, 480);
-            MaximizeBox = false; MinimizeBox = false;
-            StartPosition = FormStartPosition.CenterScreen;
-            Icon = Theme.MakeIcon(JobMode.Copy);
+            Title("Settings");
 
-            list = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(24, 8, 24, 16) };
-            Theme.DarkControl(list);
-
-            list.Controls.Add(new Label { Text = "Settings", Font = Theme.Semi(17f), AutoSize = true, Margin = new Padding(0, 6, 0, 2), UseMnemonic = false });
+            Heading("Send To favorites");
+            Note("Right-click files in Explorer > Send To > a favorite. Windows lists them by name.");
+            originalFavs = Favorites.Load(favFolder);
+            favs = originalFavs.Select(f => f.Clone()).ToList();
+            for (int i = 0; i < favs.Count; i++) favs[i].File = originalFavs[i].File;
+            favPanel = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty, Padding = Padding.Empty, Tag = "column" };
+            List.Controls.Add(favPanel);
+            var favButtons = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(0, 6, 0, 0) };
+            var add = new FluentButton("Add favorite") { Margin = Padding.Empty };
+            add.SetAccent(true, Theme.Accent(JobMode.Copy));
+            var open = new FluentButton("Open the Send To folder");
+            favButtons.Controls.Add(add); favButtons.Controls.Add(open);
+            List.Controls.Add(favButtons);
+            add.Click += (s, e) => EditFavorite(null);
+            open.Click += (s, e) => { try { Directory.CreateDirectory(favFolder); Process.Start("explorer.exe", "\"" + favFolder + "\""); } catch { } };
+            ShowFavorites();
 
             Heading("Right-drag menu");
             mCopy = Row("RC Copy", "Copy the dragged items into the folder", MenuSettings.Get("MenuCopy"));
@@ -74,8 +87,8 @@ namespace Rc
             mLink = Row("RC Link", "Create links to them in the folder", MenuSettings.Get("MenuLink"));
             mBackup = Row("RC Backup", "7-Zip them all into one archive in the folder", MenuSettings.Get("MenuBackup"));
             mSub = Row("Group in a submenu", "rc  >  Copy here, Move here, Link here, Back up here", MenuSettings.Get("MenuSubmenu"));
-            if (!ShellRegistration.IsRegistered)
-                list.Controls.Add(new Label { Text = "The right-drag menu isn't installed - run install.cmd or  rc.exe -register.", ForeColor = Theme.Amber, AutoSize = true, Margin = new Padding(4, 2, 0, 0), UseMnemonic = false });
+            notRegistered = new Label { Text = "The right-drag menu isn't installed - switch it on in Setup (below).", ForeColor = Theme.Amber, AutoSize = true, Margin = new Padding(4, 2, 0, 0), UseMnemonic = false, Visible = !ShellRegistration.IsRegistered };
+            List.Controls.Add(notRegistered);
 
             Heading("Backup");
             int lvl = Settings.GetInt("Backup.Compression", 5);
@@ -93,52 +106,96 @@ namespace Rc
             wClose = Row("Close when done", "Close the window a few seconds after everything succeeded", Settings.GetBool("CloseOnDone", false));
             wTop = Row("Keep on top", "Keep the progress window above other windows", Settings.GetBool("OnTop", false));
 
-            var footer = new Panel { Dock = DockStyle.Bottom, Height = 64, Padding = new Padding(24, 12, 24, 16) };
-            var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false };
-            var ok = new FluentButton("Save") { Margin = new Padding(0) };
-            ok.SetAccent(true, Theme.Accent(JobMode.Copy));
-            var cancel = new FluentButton("Cancel");
-            buttons.Controls.Add(ok); buttons.Controls.Add(cancel);
-            footer.Controls.Add(buttons);
-            Controls.Add(list);
-            Controls.Add(footer);
+            Heading("Installation");
+            ShowInstallCard();
+
+            var ok = AddButton("Save", true);
+            var cancel = AddButton("Cancel", false);
             AcceptButton = ok; CancelButton = cancel;
-            ok.Click += (s, e) => { Save(); DialogResult = DialogResult.OK; };
-            cancel.Click += (s, e) => DialogResult = DialogResult.Cancel;
-            list.Resize += (s, e) => FitWidths();
-            Load += (s, e) => { footer.Height = ok.GetPreferredSize(Size.Empty).Height + footer.Padding.Vertical; FitWidths(); };
+            ok.Click += (s, e) => { if (Save()) { DialogResult = DialogResult.OK; Close(); } };
+            cancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
             ResumeLayout(false);
             FitWidths();
-        }
-
-        void FitWidths()
-        {
-            int w = list.ClientSize.Width - list.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth;
-            foreach (Control c in list.Controls) if (c is Card) c.Width = Math.Max(200, w);
-        }
-
-        void Heading(string text)
-        {
-            list.Controls.Add(new Label { Text = text, Font = Theme.Semi(10.5f), AutoSize = true, Margin = new Padding(2, 18, 0, 8), UseMnemonic = false });
-        }
-
-        ToggleSwitch Row(string title, string desc, bool on)
-        {
-            var t = new ToggleSwitch("", on) { ShowLabel = false, AutoSize = true, Font = Font };
-            list.Controls.Add(new SettingCard(title, desc, t));
-            return t;
         }
 
         FluentDropdown Choice(string title, string desc, string[] items, int selected)
         {
             var d = new FluentDropdown(items, selected) { Font = Font };
             d.Size = new Size(Math.Max(170, d.GetPreferredSize(Size.Empty).Width), d.GetPreferredSize(Size.Empty).Height);
-            list.Controls.Add(new SettingCard(title, desc, d));
+            List.Controls.Add(new SettingCard(title, desc, d));
             return d;
         }
 
-        void Save()
+        void ShowFavorites()
         {
+            favPanel.SuspendLayout();
+            foreach (Control c in favPanel.Controls.Cast<Control>().ToList()) { favPanel.Controls.Remove(c); c.Dispose(); }
+            if (favs.Count == 0)
+                favPanel.Controls.Add(new Label { Text = "No favorites yet. Add one, for example \"Copy to Movies\" that copies to \\\\server\\movies.", AutoSize = true, ForeColor = Theme.Muted, UseMnemonic = false, MaximumSize = new Size(560, 0), Margin = new Padding(2, 0, 0, 6) });
+            foreach (var f in favs.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                var fav = f;
+                var buttons = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, BackColor = Theme.Card, Margin = Padding.Empty };
+                var edit = new FluentButton("Edit") { Margin = Padding.Empty, Font = Font };
+                var remove = new FluentButton("Remove") { Font = Font };
+                buttons.Controls.Add(edit); buttons.Controls.Add(remove);
+                buttons.Size = buttons.GetPreferredSize(Size.Empty);
+                edit.Click += (s, e) => EditFavorite(fav);
+                remove.Click += (s, e) => { favs.Remove(fav); ShowFavorites(); };
+                var card = new SettingCard(fav.Name, fav.Describe(), buttons);
+                card.DoubleClick += (s, e) => EditFavorite(fav);
+                favPanel.Controls.Add(card);
+            }
+            favPanel.ResumeLayout(true);
+            FitWidths();
+        }
+
+        void EditFavorite(Favorite f)
+        {
+            var others = favs.Where(x => x != f).Select(x => x.Name);
+            using (var d = new FavoriteDialog(f, others))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                if (f == null) favs.Add(d.Result);
+                else favs[favs.IndexOf(f)] = d.Result;
+            }
+            ShowFavorites();
+        }
+
+        void ShowInstallCard()
+        {
+            string dir = Installer.InstallDir;
+            string desc = dir == null ? "Not installed - this rc.exe runs from " + AppPaths.ExeDir
+                        : Installer.RunningInstalled ? "Installed in " + dir
+                        : (Installer.InstalledVersion ?? "rc") + " is installed in " + dir + "; this is " + Updater.CurrentVersion + " from " + AppPaths.ExeDir;
+            var b = new FluentButton(dir == null ? "Install..." : "Open Setup") { Font = Font };
+            b.Size = b.GetPreferredSize(Size.Empty);
+            b.Click += (s, e) =>
+            {
+                using (var f = new SetupForm()) f.ShowDialog(this);
+                // Setup may have changed the right-drag entries
+                mCopy.Checked = MenuSettings.Get("MenuCopy"); mMove.Checked = MenuSettings.Get("MenuMove"); mLink.Checked = MenuSettings.Get("MenuLink");
+                mBackup.Checked = MenuSettings.Get("MenuBackup"); mSub.Checked = MenuSettings.Get("MenuSubmenu");
+                notRegistered.Visible = !ShellRegistration.IsRegistered;
+                int i = List.Controls.IndexOf(installCard);
+                List.Controls.Remove(installCard); installCard.Dispose();
+                ShowInstallCard();
+                List.Controls.SetChildIndex(installCard, i);
+                FitWidths();
+            };
+            installCard = new SettingCard("rc " + Updater.CurrentVersion, desc, b);
+            List.Controls.Add(installCard);
+        }
+
+        bool Save()
+        {
+            string problem = Favorites.Problem(favFolder, favs, originalFavs);
+            if (problem == null)
+            {
+                try { Favorites.Save(favFolder, favs, originalFavs, Installer.Exe); }
+                catch (Exception ex) { problem = "Could not save the Send To favorites: " + ex.Message; }
+            }
+            if (problem != null) { MessageBox.Show(this, problem, "rc - Settings", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
             MenuSettings.Set("MenuCopy", mCopy.Checked);
             MenuSettings.Set("MenuMove", mMove.Checked);
             MenuSettings.Set("MenuLink", mLink.Checked);
@@ -152,6 +209,7 @@ namespace Rc
             Settings.Set("Theme", Themes[wTheme.SelectedIndex]);
             Settings.SetBool("CloseOnDone", wClose.Checked);
             Settings.SetBool("OnTop", wTop.Checked);
+            return true;
         }
     }
 }

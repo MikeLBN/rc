@@ -93,7 +93,8 @@ namespace Rc
 
     public class ParsedArgs
     {
-        public string Command = "job";      // job | help | register | unregister | update | settings
+        public string Command = "job";      // job | help | register | unregister | update | settings | setup | uninstall
+        public bool NoArgs;                 // started without any arguments
         public bool Quiet;                  // -quiet: no message boxes for -register / -unregister (used by install.cmd)
         public JobSpec Job;
         public string Error;
@@ -154,6 +155,7 @@ namespace Rc
         public static ParsedArgs Parse(IList<string> args)
         {
             var r = new ParsedArgs();
+            r.NoArgs = args.Count(a => a.Length > 0) == 0;
             var job = JobSpec.WithDefaults();
             bool modeSet = false, optionsEnded = false;
             string command = null;
@@ -214,6 +216,8 @@ namespace Rc
                         case "unregister": command = "unregister"; break;
                         case "update": command = "update"; break;
                         case "settings": command = "settings"; break;
+                        case "setup": case "install": command = "setup"; break;
+                        case "uninstall": command = "uninstall"; break;
                         case "test": job.Test = true; break;
                         case "7z": job.ArchiveType = "7z"; break;
                         case "time": job.TimeInName = true; break;
@@ -251,13 +255,15 @@ namespace Rc
   Link options:    -type ask|auto|symlink|hard|junction
   Defaults for these come from the Settings window; options given here override them.
 
+  rc.exe -setup        choose what to install (right-drag menu, Start menu, Send To, Installed apps)
+  rc.exe -uninstall    remove rc
+  rc.exe -settings     Send To favorites, right-drag menu, backup, link and window settings
+  rc.exe -update       download and install the newest release from GitHub
   rc.exe -register     add RC Copy/Move/Link/Backup to the right-drag menu  (-quiet: no message)
   rc.exe -unregister   remove it again
-  rc.exe -update       download and install the newest release from GitHub
-  rc.exe -settings     right-drag menu, backup, link and window settings
 
-  Send To example - shortcut target:   ""C:\Tools\rc\rc.exe"" -copy ""\\server\movies\""
-  (Explorer adds the selected files at the end.)
+  Send To favorites (Settings > Send To favorites) are shortcuts like
+  ""C:\Tools\rc\rc.exe"" -copy ""\\server\movies\""   - Explorer adds the selected files at the end.
 
   A second rc.exe started while one is busy queues its job in the open window.";
     }

@@ -18,7 +18,7 @@ if errorlevel 1 exit /b 1
 
 echo Building Tests.exe ...
 "%CSC%" /nologo /target:exe /out:build\Tests.exe /r:build\rc.exe ^
-  /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll tests\Tests.cs
+  /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll tests\*.cs
 if errorlevel 1 exit /b 1
 
 where cl >nul 2>nul
