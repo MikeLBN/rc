@@ -179,23 +179,47 @@ namespace Rc
             return n;
         }
 
+        /// <summary>The "choose the folder each time" entries Setup can add, one per action.</summary>
+        public static readonly JobMode[] PickerModes = { JobMode.Copy, JobMode.Move, JobMode.Backup, JobMode.Link };
+        public static string PickerName(JobMode m)
+        {
+            switch (m)
+            {
+                case JobMode.Move: return PickerMove;
+                case JobMode.Backup: return "RC Back up to\u2026";
+                case JobMode.Link: return "RC Link in\u2026";
+                default: return PickerCopy;
+            }
+        }
+
+        public static bool PickerInstalled(string folder, JobMode m)
+        {
+            string n = PickerName(m);
+            return Load(folder).Any(f => string.Equals(f.Name, n, StringComparison.OrdinalIgnoreCase));
+        }
+
         public static bool PickersInstalled(string folder)
         {
-            return Load(folder).Any(f => f.Name == PickerCopy || f.Name == PickerMove);
+            var names = PickerModes.Select(PickerName).ToList();
+            return Load(folder).Any(f => names.Contains(f.Name, StringComparer.OrdinalIgnoreCase));
         }
 
-        public static void AddPickers(string folder, string exe)
+        public static void AddPicker(string folder, JobMode m, string exe)
         {
-            var have = Load(folder);
-            foreach (var p in new[] { new Favorite { Name = PickerCopy, Mode = JobMode.Copy, Pick = true }, new Favorite { Name = PickerMove, Mode = JobMode.Move, Pick = true } })
-                if (!have.Any(h => string.Equals(h.Name, p.Name, StringComparison.OrdinalIgnoreCase))) Write(folder, p, exe);
+            if (!PickerInstalled(folder, m)) Write(folder, new Favorite { Name = PickerName(m), Mode = m, Pick = true }, exe);
         }
 
-        public static void RemovePickers(string folder)
+        public static void RemovePicker(string folder, JobMode m)
         {
+            string n = PickerName(m);
             foreach (var f in Load(folder))
-                if (f.Name == PickerCopy || f.Name == PickerMove) { try { System.IO.File.Delete(f.File); } catch { } }
+                if (string.Equals(f.Name, n, StringComparison.OrdinalIgnoreCase)) { try { System.IO.File.Delete(f.File); } catch { } }
         }
+
+        /// <summary>RC Copy to… and RC Move to….</summary>
+        public static void AddPickers(string folder, string exe) { AddPicker(folder, JobMode.Copy, exe); AddPicker(folder, JobMode.Move, exe); }
+
+        public static void RemovePickers(string folder) { foreach (var m in PickerModes) RemovePicker(folder, m); }
 
         public static int RemoveAll(string folder)
         {

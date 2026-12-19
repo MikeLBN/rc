@@ -83,6 +83,7 @@ static partial class Tests
         if (!File.Exists(Path.Combine(AppPaths.ExeDir, "rc-shell.dll"))) { Console.WriteLine("(install tests skipped - rc-shell.dll not built)"); return; }
         string dest = Path.Combine(root, "Programs", "rc");
         var log = new List<string>();
+        string pathBefore = Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.User) ?? "";
         var all = new Components();
         Installer.Install(AppPaths.ExeDir, dest, all, log);
         foreach (var l in log) Console.WriteLine("        " + l);
@@ -91,18 +92,27 @@ static partial class Tests
         Check(ShellRegistration.IsRegistered && File.Exists(Installer.StartMenuLink) && Favorites.PickersInstalled(Favorites.Folder) && Installer.HasAppsEntry, "install: every part set up");
         using (var k = Registry.CurrentUser.OpenSubKey(Installer.AppsKey))
             Check(k != null && ((string)k.GetValue("UninstallString")).EndsWith("rc.exe\" -uninstall") && ((string)k.GetValue("InstallLocation")) == dest, "install: Installed apps entry runs rc.exe -uninstall");
+        Check(UserPath.Contains(dest) && (Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.User) ?? "").Contains(dest), "install: rc folder on the user PATH");
         var cur = Components.Current();
-        Check(cur.RightDrag && cur.StartMenu && cur.SendToPickers && cur.InstalledApps, "install: setup reads back what is installed");
+        Check(cur.RightDrag && cur.StartMenu && cur.SendToPickers && cur.InstalledApps && cur.OnPath, "install: setup reads back what is installed");
 
-        var some = new Components { RightDrag = false, StartMenu = false, SendToPickers = false, InstalledApps = true, MenuLink = false };
+        var some = new Components { RightDrag = false, StartMenu = false, SendToPickers = false, InstalledApps = true, MenuLink = false, OnPath = false };
         Installer.Apply(dest, some, log);
         cur = Components.Current();
-        Check(!ShellRegistration.IsRegistered && !File.Exists(Installer.StartMenuLink) && !Favorites.PickersInstalled(Favorites.Folder) && Installer.HasAppsEntry && !cur.MenuLink,
+        Check(!ShellRegistration.IsRegistered && !File.Exists(Installer.StartMenuLink) && !Favorites.PickersInstalled(Favorites.Folder) && Installer.HasAppsEntry && !cur.MenuLink && !UserPath.Contains(dest),
               "setup: parts switched off are removed");
         Check(Installer.SameDir(Installer.InstallDir ?? "", dest), "setup: still installed without the right-drag menu");
 
+        Installer.Apply(dest, new Components { SendCopy = false, SendMove = true, SendBackup = true, SendLink = false }, log);
+        Check(!Favorites.PickerInstalled(Favorites.Folder, JobMode.Copy) && Favorites.PickerInstalled(Favorites.Folder, JobMode.Move)
+              && Favorites.PickerInstalled(Favorites.Folder, JobMode.Backup) && !Favorites.PickerInstalled(Favorites.Folder, JobMode.Link), "setup: Send To entries chosen one by one");
+        cur = Components.Current();
+        Check(cur.SendToPickers && !cur.SendCopy && cur.SendMove && cur.SendBackup && !cur.SendLink, "setup: reads back which Send To entries are installed");
+
         Installer.Install(AppPaths.ExeDir, dest, all, log);
-        Check(Directory.GetFiles(dest, "rc.exe.old-*").Length == 1 && ShellRegistration.IsRegistered, "install again: old rc.exe set aside, parts back");
+        Check(Directory.GetFiles(dest, "rc.exe.old-*").Length == 1 && ShellRegistration.IsRegistered && UserPath.Contains(dest), "install again: old rc.exe set aside, parts back");
+        UserPath.Add(dest);
+        Check(Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.User).Split(';').Count(e => e.TrimEnd('\\').Equals(dest, StringComparison.OrdinalIgnoreCase)) == 1, "PATH: never added twice");
 
         var fav = new Favorite { Name = "rc test favorite", Mode = JobMode.Copy, Destination = "D:\\x" };
         Favorites.Write(Favorites.Folder, fav, Path.Combine(dest, "rc.exe"));
@@ -119,6 +129,7 @@ static partial class Tests
         Installer.Uninstall(true, false, false, true, log);
         for (int i = 0; i < 40 && File.Exists(Path.Combine(tools, "rc.exe")); i++) System.Threading.Thread.Sleep(500);
         Check(!File.Exists(Path.Combine(tools, "rc.exe")) && File.Exists(Path.Combine(tools, "other.txt")), "uninstall: a shared folder keeps its other files");
+        Eq(pathBefore.TrimEnd(';'), (Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.User) ?? "").TrimEnd(';'), "uninstall: PATH back to what it was, other entries kept");
     }
 
     // ------------------------------------------------------------------ windows: build them, lay them out, take pictures

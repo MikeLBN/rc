@@ -142,8 +142,8 @@ namespace Rc
         readonly string installedDir = Installer.InstallDir;
         readonly bool manage;                      // this rc.exe is the installed one: change parts / uninstall
         readonly FluentTextBox folder;
-        readonly ToggleSwitch rightDrag, startMenu, sendTo, apps;
-        readonly FluentCheck mCopy, mMove, mLink, mBackup, mSub;
+        readonly ToggleSwitch rightDrag, startMenu, sendTo, apps, path;
+        readonly FluentCheck mCopy, mMove, mLink, mBackup, mSub, sCopy, sMove, sBackup, sLink;
         readonly FluentButton go;
 
         public SetupForm() : base("rc - Setup", new Size(640, 700))
@@ -185,7 +185,7 @@ namespace Rc
 
             Heading("Right-drag menu");
             rightDrag = Row("Right-drag menu", "Right-drag files onto a folder to copy, move, link or back them up with rc", c.RightDrag);
-            var entries = new ChecksCard("Entries:");
+            var entries = new ChecksCard("Show these entries:");
             mCopy = entries.Add("RC Copy", c.MenuCopy);
             mMove = entries.Add("RC Move", c.MenuMove);
             mLink = entries.Add("RC Link", c.MenuLink);
@@ -195,9 +195,20 @@ namespace Rc
             rightDrag.CheckedChanged += (s, e) => { foreach (Control x in entries.Flow.Controls) if (x is FluentCheck) x.Enabled = rightDrag.Checked; };
             foreach (Control x in entries.Flow.Controls) if (x is FluentCheck) x.Enabled = rightDrag.Checked;
 
+            Heading("Send To");
+            sendTo = Row("Send To entries", "Right-click files > Send To, then choose the folder. Your own favorites with a fixed folder are in Settings.", c.SendToPickers);
+            var sendEntries = new ChecksCard("Show these entries:");
+            sCopy = sendEntries.Add(Favorites.PickerName(JobMode.Copy), c.SendCopy);
+            sMove = sendEntries.Add(Favorites.PickerName(JobMode.Move), c.SendMove);
+            sBackup = sendEntries.Add(Favorites.PickerName(JobMode.Backup), c.SendBackup);
+            sLink = sendEntries.Add(Favorites.PickerName(JobMode.Link), c.SendLink);
+            List.Controls.Add(sendEntries);
+            sendTo.CheckedChanged += (s, e) => { foreach (Control x in sendEntries.Flow.Controls) if (x is FluentCheck) x.Enabled = sendTo.Checked; };
+            foreach (Control x in sendEntries.Flow.Controls) if (x is FluentCheck) x.Enabled = sendTo.Checked;
+
             Heading("Shortcuts");
             startMenu = Row("Start menu", "An rc entry that opens settings, help and updates", c.StartMenu);
-            sendTo = Row("Send To: " + Favorites.PickerCopy + " and " + Favorites.PickerMove, "Right-click files > Send To, then choose the folder. Add your own favorites in Settings.", c.SendToPickers);
+            path = Row("Add rc to PATH", "Type rc in any Command Prompt or PowerShell window (new windows; for your user only)", c.OnPath);
             apps = Row("Installed apps", "List rc in Windows Settings > Apps, so it can be uninstalled from there", c.InstalledApps);
 
             if (manage)
@@ -224,7 +235,8 @@ namespace Rc
             {
                 RightDrag = rightDrag.Checked,
                 MenuCopy = mCopy.Checked, MenuMove = mMove.Checked, MenuLink = mLink.Checked, MenuBackup = mBackup.Checked, MenuSubmenu = mSub.Checked,
-                StartMenu = startMenu.Checked, SendToPickers = sendTo.Checked, InstalledApps = apps.Checked
+                StartMenu = startMenu.Checked, SendToPickers = sendTo.Checked,
+                SendCopy = sCopy.Checked, SendMove = sMove.Checked, SendBackup = sBackup.Checked, SendLink = sLink.Checked, InstalledApps = apps.Checked, OnPath = path.Checked
             };
         }
 
@@ -330,7 +342,7 @@ namespace Rc
             SuspendLayout();
             ShowInTaskbar = true;
             Title("Uninstall rc");
-            Note("This removes the right-drag menu, the Start menu entry and the Installed apps entry, and deletes rc's files from " + Installer.InstallDir + ".");
+            Note("This removes the right-drag menu, the Start menu entry, rc from PATH and the Installed apps entry, and deletes rc's files from " + Installer.InstallDir + ".");
             int n = Favorites.Count(Favorites.Folder);
             Heading("Also remove");
             favs = Row("Send To favorites", n == 0 ? "There are none" : n + " shortcut" + (n == 1 ? "" : "s") + " that would no longer work without rc", true);

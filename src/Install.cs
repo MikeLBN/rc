@@ -16,10 +16,17 @@ namespace Rc
         public bool RightDrag = true;          // rc-shell.dll as the right-drag handler
         public bool MenuCopy = true, MenuMove = true, MenuLink = true, MenuBackup = true, MenuSubmenu;
         public bool StartMenu = true;          // Start menu > rc
-        public bool SendToPickers = true;      // Send To > "RC Copy to…" and "RC Move to…" (choose the folder each time)
+        public bool SendToPickers = true;      // Send To entries that choose the folder each time:
+        public bool SendCopy = true, SendMove = true, SendBackup, SendLink;   //   RC Copy to…, RC Move to…, RC Back up to…, RC Link in…
         public bool InstalledApps = true;      // Settings > Apps > Installed apps (uninstall from there)
+        public bool OnPath = true;             // the install folder on the user's PATH, so "rc" works in any command line
 
         /// <summary>What is set up now (for an existing install), or the defaults.</summary>
+        public bool SendFor(JobMode m)
+        {
+            return SendToPickers && (m == JobMode.Copy ? SendCopy : m == JobMode.Move ? SendMove : m == JobMode.Backup ? SendBackup : SendLink);
+        }
+
         public static Components Current()
         {
             var c = new Components();
@@ -32,7 +39,15 @@ namespace Rc
             c.MenuSubmenu = MenuSettings.Get("MenuSubmenu");
             c.StartMenu = File.Exists(Installer.StartMenuLink);
             c.SendToPickers = Favorites.PickersInstalled(Favorites.Folder);
+            if (c.SendToPickers)
+            {
+                c.SendCopy = Favorites.PickerInstalled(Favorites.Folder, JobMode.Copy);
+                c.SendMove = Favorites.PickerInstalled(Favorites.Folder, JobMode.Move);
+                c.SendBackup = Favorites.PickerInstalled(Favorites.Folder, JobMode.Backup);
+                c.SendLink = Favorites.PickerInstalled(Favorites.Folder, JobMode.Link);
+            }
             c.InstalledApps = Installer.HasAppsEntry;
+            c.OnPath = UserPath.Contains(Installer.InstallDir);
             return c;
         }
     }
@@ -159,9 +174,16 @@ namespace Rc
             }
             else if (hadStart) { try { File.Delete(StartMenuLink); } catch { } log.Add("Removed rc from the Start menu"); }
 
-            bool hadPickers = Favorites.PickersInstalled(Favorites.Folder);
-            if (c.SendToPickers) { Favorites.AddPickers(Favorites.Folder, exe); if (!hadPickers) log.Add("Added " + Favorites.PickerCopy + " and " + Favorites.PickerMove + " to Send To"); }
-            else if (hadPickers) { Favorites.RemovePickers(Favorites.Folder); log.Add("Removed " + Favorites.PickerCopy + " and " + Favorites.PickerMove + " from Send To"); }
+            foreach (var m in Favorites.PickerModes)
+            {
+                bool had = Favorites.PickerInstalled(Favorites.Folder, m);
+                if (c.SendFor(m)) { if (!had) { Favorites.AddPicker(Favorites.Folder, m, exe); log.Add("Added " + Favorites.PickerName(m) + " to Send To"); } }
+                else if (had) { Favorites.RemovePicker(Favorites.Folder, m); log.Add("Removed " + Favorites.PickerName(m) + " from Send To"); }
+            }
+
+            bool hadPath = UserPath.Contains(dir);
+            if (c.OnPath) { if (!hadPath) { UserPath.Add(dir); log.Add("Added rc to PATH (new command windows can run rc)"); } }
+            else if (hadPath) { UserPath.Remove(dir); log.Add("Removed rc from PATH"); }
 
             bool hadApps = HasAppsEntry;
             if (c.InstalledApps) { WriteAppsEntry(dir); if (!hadApps) log.Add("Added rc to Installed apps"); }
@@ -213,6 +235,7 @@ namespace Rc
             if (removeFavorites && favs > 0) log.Add("Removed " + favs + " Send To entr" + (favs == 1 ? "y" : "ies"));
             try { Registry.CurrentUser.DeleteSubKeyTree(AppsKey, false); } catch { }
             log.Add("Removed rc from Installed apps");
+            try { if (UserPath.Contains(dir)) { UserPath.Remove(dir); log.Add("Removed rc from PATH"); } } catch { }
             if (removeData)
             {
                 try { Registry.CurrentUser.DeleteSubKeyTree(RcKey, false); } catch { }
@@ -261,6 +284,66 @@ namespace Rc
                 });
             }
             catch { }
+        }
+    }
+
+    /// <summary>The user's own PATH (HKCU\Environment), the same list Windows Settings > Environment Variables edits.</summary>
+    public static class UserPath
+    {
+        const string Key = "Environment";
+
+        static string Raw(out RegistryValueKind kind)
+        {
+            kind = RegistryValueKind.ExpandString;
+            using (var k = Registry.CurrentUser.OpenSubKey(Key))
+            {
+                if (k == null) return "";
+                object v = k.GetValue("Path", null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                if (v == null) return "";
+                kind = k.GetValueKind("Path");
+                return v as string ?? "";
+            }
+        }
+
+        static bool Same(string entry, string dir)
+        {
+            string e = Environment.ExpandEnvironmentVariables(entry.Trim().Trim('"')).TrimEnd('\\');
+            return e.Length > 0 && string.Equals(e, dir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool Contains(string dir)
+        {
+            if (string.IsNullOrEmpty(dir)) return false;
+            try { RegistryValueKind kind; return Raw(out kind).Split(';').Any(e => Same(e, dir)); } catch { return false; }
+        }
+
+        public static void Add(string dir)
+        {
+            RegistryValueKind kind;
+            string raw = Raw(out kind);
+            if (raw.Split(';').Any(e => Same(e, dir))) return;
+            string value = raw.TrimEnd(';');
+            Write((value.Length > 0 ? value + ";" : "") + dir.TrimEnd('\\'), kind);
+        }
+
+        public static void Remove(string dir)
+        {
+            RegistryValueKind kind;
+            string raw = Raw(out kind);
+            var kept = raw.Split(';').Where(e => e.Length > 0 && !Same(e, dir)).ToList();
+            Write(string.Join(";", kept), kind);
+        }
+
+        static void Write(string value, RegistryValueKind kind)
+        {
+            using (var k = Registry.CurrentUser.CreateSubKey(Key))
+            {
+                if (value.Length == 0) k.DeleteValue("Path", false);
+                else k.SetValue("Path", value, kind == RegistryValueKind.String ? RegistryValueKind.String : RegistryValueKind.ExpandString);
+            }
+            // tell Explorer and other programs, so command windows opened from now on see the new PATH
+            UIntPtr result;
+            Native.SendMessageTimeout(new IntPtr(0xFFFF), 0x001A, UIntPtr.Zero, "Environment", 0x0002, 3000, out result);   // HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG
         }
     }
 

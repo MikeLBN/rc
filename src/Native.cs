@@ -15,6 +15,8 @@ namespace Rc
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern byte CreateSymbolicLinkW(string link, string target, int flags);
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateHardLinkW(string link, string existing, IntPtr security);
         [DllImport("shell32.dll")] public static extern void SHChangeNotify(int eventId, int flags, IntPtr item1, IntPtr item2);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern IntPtr SendMessageTimeout(IntPtr hwnd, int msg, UIntPtr wParam, string lParam, int flags, int timeout, out UIntPtr result);
 
         public static void Suspend(System.Diagnostics.Process p, bool on)
         {

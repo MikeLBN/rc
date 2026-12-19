@@ -255,7 +255,7 @@ namespace Rc
   Link options:    -type ask|auto|symlink|hard|junction
   Defaults for these come from the Settings window; options given here override them.
 
-  rc.exe -setup        choose what to install (right-drag menu, Start menu, Send To, Installed apps)
+  rc.exe -setup        choose what to install (right-drag menu, Start menu, Send To, PATH, Installed apps)
   rc.exe -uninstall    remove rc
   rc.exe -settings     Send To favorites, right-drag menu, backup, link and window settings
   rc.exe -update       download and install the newest release from GitHub

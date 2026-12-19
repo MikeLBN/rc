@@ -10,7 +10,8 @@ Native Windows only: C# on .NET Framework 4.8 (built into Windows 10/11), compil
 2. Double-click **`rc.exe`**. The **Setup** window opens: pick the folder (default `%LOCALAPPDATA%\Programs\rc`) and what rc adds to Windows, then click **Install**:
    - **Right-drag menu** - RC Copy, RC Move, RC Link, RC Backup (each can be left out, or grouped in an **rc** submenu)
    - **Start menu** - an **rc** entry with settings, help and updates
-   - **Send To: RC Copy to… and RC Move to…** - choose the folder each time
+   - **Send To entries** - RC Copy to…, RC Move to…, RC Back up to…, RC Link in… (each can be left out); they ask for the folder each time
+   - **Add rc to PATH** - type `rc` in any new Command Prompt or PowerShell window (your user's PATH only; removed again on uninstall)
    - **Installed apps** - rc shows up in Windows Settings > Apps, so it can be uninstalled from there
 
 No admin rights needed - everything is per user. Running Setup from a newer download over an installed rc updates it and keeps your settings and Send To favorites.
