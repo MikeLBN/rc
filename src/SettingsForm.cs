@@ -67,7 +67,7 @@ namespace Rc
             var docs = new LinkLabel { Text = "Command-line help", AutoSize = true, Font = Font, LinkColor = Theme.Accent(JobMode.Copy), ActiveLinkColor = Theme.Accent(JobMode.Copy),
                                        VisitedLinkColor = Theme.Accent(JobMode.Copy), LinkBehavior = LinkBehavior.HoverUnderline, UseMnemonic = false, BackColor = Theme.Card };
             docs.LinkClicked += (s, e) => { using (var h = new HelpForm(null)) h.ShowDialog(this); };
-            List.Controls.Add(new SettingCard("rc works from the command line too", "Copy, move, back up and link from a terminal, a script or a shortcut: rc -copy \"D:\\Target\" files", docs));
+            List.Controls.Add(new SettingCard("rc works from the command line too", "Copy, move, back up and link from a terminal or a script", docs));
 
             Heading("Send To favorites");
             Note("Right-click files in Explorer > Send To > a favorite. Windows lists them by name.");

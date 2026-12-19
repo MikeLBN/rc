@@ -169,7 +169,7 @@ namespace Rc
             bool hadStart = File.Exists(StartMenuLink);
             if (c.StartMenu)
             {
-                ShellLink.Write(StartMenuLink, exe, "", dir, "rc - settings, help and updates");
+                ShellLink.Write(StartMenuLink, exe, "", dir, "rc - shelf, settings and help");
                 if (!hadStart) log.Add("Added rc to the Start menu");
             }
             else if (hadStart) { try { File.Delete(StartMenuLink); } catch { } log.Add("Removed rc from the Start menu"); }

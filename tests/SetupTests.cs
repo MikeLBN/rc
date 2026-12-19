@@ -6,6 +6,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Windows.Forms;
 using Microsoft.Win32;
 using Rc;
@@ -37,6 +38,12 @@ static partial class Tests
         Eq("help", CommandLine.Parse(new List<string>()).Command, "no arguments -> help (or setup when not installed)");
         Check(CommandLine.Parse(new List<string>()).NoArgs && !P("-help").NoArgs, "no arguments flagged");
         Eq("setup", P("-setup").Command, "parse: -setup");
+        string lf = Path.Combine(Path.GetTempPath(), "rc-list-test-" + Guid.NewGuid().ToString("N") + ".txt");
+        File.WriteAllLines(lf, new[] { "D:\\Zażółć\\one.mkv", "D:\\Show" }, new UTF8Encoding(true));
+        var shelfRun = CommandLine.Parse(CommandLine.Tokenize(ShelfForm.CommandFor(new Favorite { Mode = JobMode.Backup, Destination = "\\\\server\\backups\\", Extra = "-mx 9" }, lf)));
+        Check(shelfRun.Job != null && shelfRun.Job.Mode == JobMode.Backup && shelfRun.Job.Compression == 9 && shelfRun.Job.Destination == "\\\\server\\backups"
+              && shelfRun.Job.Paths.Count == 2 && shelfRun.Job.Paths[0] == "D:\\Zażółć\\one.mkv" && shelfRun.TempFiles.Contains(lf), "shelf: the command it starts carries every item");
+        try { File.Delete(lf); } catch { }
         // 1080p at 150 %: work area 1920 x 1032; the 660 x 760 Settings window becomes 990 x 1140 + title bar
         Eq(new Rectangle(465, 0, 990, 1032), CardsForm.FitBounds(new Rectangle(0, 0, 990, 1180), new Rectangle(0, 0, 1920, 1032), new Rectangle(0, 0, 1920, 1032)), "window: taller than the screen -> shrunk to fit above the taskbar");
         Eq(new Rectangle(1920, 100, 600, 500), CardsForm.FitBounds(new Rectangle(0, 0, 600, 500), new Rectangle(1920, 0, 1920, 1040), new Rectangle(1700, 100, 1040, 500)), "window: kept on the owner's screen");
@@ -208,6 +215,11 @@ static partial class Tests
                 Check(card != null && got == card.Command, "help: clicking an example copies it (" + got + ")");
                 h.Close();
             }
+            Shot(new ShelfForm(), "shelf-empty-" + suffix, Size.Empty);
+            var shelf = new ShelfForm();
+            shelf.AddItems(new[] { AppPaths.ExeDir, Path.Combine(AppPaths.ExeDir, "rc.exe"), Path.Combine(AppPaths.ExeDir, "rc.exe"), Path.GetTempPath() });
+            Check(shelf.Count == 3, "shelf: dropped items collect, each once");
+            Shot(shelf, "shelf-" + suffix, Size.Empty);
             // a small window: everything must still be reachable by scrolling
             var small = new SettingsForm();
             small.Load += (s2, e2) => small.ClientSize = new Size(560, 420);

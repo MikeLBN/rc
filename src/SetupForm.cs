@@ -143,7 +143,11 @@ namespace Rc
         {
             int w = Math.Max(200, List.ClientSize.Width - List.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth);
             Fit(List, w);
+            OnFit(w);
         }
+
+        /// <summary>Lets a window size its own parts to the column width.</summary>
+        protected virtual void OnFit(int width) { }
 
         static void Fit(Control parent, int w)
         {

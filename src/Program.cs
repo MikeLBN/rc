@@ -27,9 +27,9 @@ namespace Rc
             {
                 case "help":
                     // rc.exe started without arguments from a folder it isn't installed in (e.g. the unzipped download): setup
-                    // rc.exe on its own opens Settings once installed; -help (or -h, -?) opens the command-line help
+                    // rc.exe on its own opens the shelf once installed; -help (or -h, -?) opens the command-line help
                     if (parsed.NoArgs && !Installer.RunningInstalled) Application.Run(new SetupForm());
-                    else if (parsed.NoArgs) Application.Run(new SettingsForm());
+                    else if (parsed.NoArgs) Application.Run(new ShelfForm());
                     else Application.Run(new HelpForm(null));
                     return 0;
                 case "register": return ShellRegistration.Register(!parsed.Quiet) ? 0 : 1;
@@ -144,7 +144,7 @@ namespace Rc
             try
             {
                 RegisterIn(AppPaths.ExeDir);
-                try { ShellLink.Write(Installer.StartMenuLink, Path.Combine(AppPaths.ExeDir, "rc.exe"), "", AppPaths.ExeDir, "rc - settings, help and updates"); } catch { }
+                try { ShellLink.Write(Installer.StartMenuLink, Path.Combine(AppPaths.ExeDir, "rc.exe"), "", AppPaths.ExeDir, "rc - shelf, settings and help"); } catch { }
                 if (showMessage)
                     MessageBox.Show("Right-drag files onto a folder: the menu now has\r\n\r\n    RC Copy, RC Move, RC Link, RC Backup\r\n    (choose which in rc's Settings)\r\n\r\n" +
                                     "It uses rc.exe from:\r\n" + AppPaths.ExeDir + "\r\n\r\nIf you move rc.exe and rc-shell.dll, run  rc.exe -register  again.",
