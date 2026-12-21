@@ -39,7 +39,7 @@ namespace Rc
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
-            TopMost = true;
+            // topmost comes from WS_EX_TOPMOST below: setting TopMost here makes WinForms activate the window when it's shown
             Text = "rc progress";
             int px = Px;
             Size = new Size(px, px);
@@ -224,7 +224,7 @@ namespace Rc
 
                 // outer thin ring: current file
                 float outerW = 3.5f * k, outerInset = edge + 5f * k;
-                DrawRing(g, px, outerInset, outerW, s.FilePct < 0 ? 0 : s.FilePct, Color.FromArgb(Theme.Dark ? 60 : 70, Theme.Track.R, Theme.Track.G, Theme.Track.B), Lighter(ring));
+                DrawRing(g, px, outerInset, outerW, s.FilePct < 0 ? 0 : s.FilePct, Color.FromArgb(Theme.Dark ? 90 : 120, Theme.Track.R, Theme.Track.G, Theme.Track.B), Lighter(ring));
                 // inner thick ring: the whole operation
                 float innerW = 7f * k, innerInset = outerInset + outerW + 3f * k;
                 DrawRing(g, px, innerInset, innerW, s.Pct, Theme.Track, ring);
