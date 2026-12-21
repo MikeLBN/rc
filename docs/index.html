@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rc: a modern copy window for Windows</title>
+<meta name="description" content="A modern copy window for Windows. It uses robocopy, 7-Zip and mklink underneath.">
+<meta property="og:title" content="rc">
+<meta property="og:description" content="A modern copy window for Windows. It uses robocopy, 7-Zip and mklink underneath.">
+<meta property="og:image" content="https://mikelbn.github.io/rc/copy-dark.png">
+<meta name="theme-color" content="#f3f3f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#202020" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icon.png">
+<style>
+/* Windows 11 (Fluent 2) values: text, fills, strokes, radii and easing */
+:root {
+  color-scheme: light dark;
+  --base: #f3f3f3; --layer: rgba(255,255,255,.5); --card: rgba(255,255,255,.7); --card-hover: rgba(249,249,249,.95); --field: #fff;
+  --text: rgba(0,0,0,.894); --text2: rgba(0,0,0,.62); --stroke: rgba(0,0,0,.058); --stroke2: rgba(0,0,0,.16); --hover: rgba(0,0,0,.037); --sel: rgba(0,0,0,.045);
+  --control: rgba(255,255,255,.7); --accent: #005fb8; --accent-h: rgba(0,95,184,.9); --on-accent: #fff; --accent-line: rgba(0,0,0,.4); --bad: #c42b1c;
+  --acrylic: rgba(243,243,243,.78);
+  --m1: rgba(118,185,237,.5); --m2: rgba(150,160,240,.34); --m3: rgba(120,215,215,.32);
+  --ease: cubic-bezier(.1,.9,.2,1);
+}
+@media (prefers-color-scheme: dark) { :root {
+  --base: #202020; --layer: rgba(58,58,58,.3); --card: rgba(255,255,255,.051); --card-hover: rgba(255,255,255,.084); --field: rgba(30,30,30,.7);
+  --text: #fff; --text2: rgba(255,255,255,.786); --stroke: rgba(0,0,0,.2); --stroke2: rgba(255,255,255,.14); --hover: rgba(255,255,255,.06); --sel: rgba(255,255,255,.084);
+  --control: rgba(255,255,255,.061); --accent: #60cdff; --accent-h: rgba(96,205,255,.9); --on-accent: #000; --accent-line: rgba(0,0,0,.14); --bad: #ff99a4;
+  --acrylic: rgba(32,32,32,.76);
+  --m1: rgba(0,90,170,.42); --m2: rgba(72,62,160,.32); --m3: rgba(0,110,120,.26);
+} }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+body { margin: 0; background: var(--base); color: var(--text); font: 400 14px/20px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+/* Mica: the desktop showing through, very softly */
+body::before { content: ""; position: absolute; inset: 0 0 auto; height: 1250px; z-index: -1; pointer-events: none;
+  background: radial-gradient(52% 44% at 74% 30%, var(--m1), transparent 72%), radial-gradient(46% 40% at 22% 44%, var(--m2), transparent 72%), radial-gradient(40% 34% at 55% 66%, var(--m3), transparent 72%); }
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+h1, h2 { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; font-weight: 600; text-wrap: balance; }
+h1 { font-size: clamp(40px, 6vw, 68px); line-height: 1.12; letter-spacing: -.022em; }
+h2 { font-size: clamp(28px, 3.4vw, 40px); line-height: 1.25; letter-spacing: -.012em; }
+h3 { font-size: 20px; line-height: 28px; font-weight: 600; }
+a { color: var(--accent); }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 4px; }
+
+.bar { position: sticky; top: 0; z-index: 5; background: var(--acrylic); -webkit-backdrop-filter: blur(30px) saturate(1.5); backdrop-filter: blur(30px) saturate(1.5); border-bottom: 1px solid var(--stroke); }
+.bar .wrap { display: flex; align-items: center; gap: 4px; height: 52px; }
+.bar img { width: 20px; height: 20px; margin-right: 8px; }
+.bar b { font-weight: 600; margin-right: auto; }
+.bar a.link { color: inherit; text-decoration: none; padding: 6px 12px; border-radius: 4px; }
+.bar a.link:hover { background: var(--hover); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; padding: 5px 12px; border-radius: 4px; border: 1px solid var(--stroke); border-bottom-color: var(--stroke2); background: var(--control); color: inherit; font: inherit; text-decoration: none; cursor: pointer; transition: background .08s linear; }
+.btn:hover { background: var(--card-hover); }
+.btn:active { color: var(--text2); border-bottom-color: var(--stroke); }
+.btn.accent { background: var(--accent); color: var(--on-accent); border-color: transparent; border-bottom-color: var(--accent-line); }
+.btn.accent:hover { background: var(--accent-h); }
+.btn.big { min-height: 40px; padding: 9px 20px; font-size: 15px; }
+.btn .i { width: 16px; height: 16px; }
+.bar .btn { margin-left: 8px; }
+
+.hero { padding: 76px 0 26px; text-align: center; }
+.hero p { font-size: 20px; line-height: 28px; color: var(--text2); max-width: 600px; margin: 18px auto 28px; text-wrap: balance; }
+.hero .btn { margin: 0 4px 8px; vertical-align: top; }
+.hero small { display: block; margin-top: 10px; font-size: 12px; line-height: 16px; color: var(--text2); }
+.shot { display: block; width: min(1378px, calc(100% + 100px)); height: auto; margin: 0 -50px; }
+
+.try { padding: 56px 0 24px; }
+.try > p { color: var(--text2); font-size: 16px; line-height: 24px; margin: 8px 0 24px; max-width: 60ch; }
+.panel { background: var(--layer); border: 1px solid var(--stroke); border-radius: 8px; padding: 24px; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.panel label { display: block; margin-bottom: 8px; }
+.box { width: 100%; height: 48px; padding: 0 16px; font: 400 18px/24px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--field); border: 1px solid var(--stroke2); border-bottom: 1px solid var(--text2); border-radius: 4px; }
+.box:focus { outline: 0; border-bottom: 2px solid var(--accent); padding-top: 1px; }
+.box::placeholder { color: var(--text2); }
+.pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 24px; }
+.out { min-height: 116px; }
+.out h3 { display: flex; gap: 10px; align-items: center; }
+.out h3 .i { color: var(--accent); }
+.out.bad h3, .out.bad h3 .i { color: var(--bad); }
+.runs { list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 14px; }
+.runs li { background: var(--card); border: 1px solid var(--stroke); border-radius: 4px; padding: 10px 14px; font-variant-numeric: tabular-nums; }
+.runs b { display: block; font-size: 18px; line-height: 24px; font-weight: 600; }
+.runs span, .out p { color: var(--text2); }
+.out p { margin-top: 8px; }
+
+.features { display: grid; grid-template-columns: 232px 1fr; gap: 8px 40px; padding: 64px 0 40px; }
+.features h2 { grid-column: 1 / -1; margin-bottom: 16px; }
+.nav { position: sticky; top: 76px; align-self: start; display: grid; gap: 4px; }
+.nav a { position: relative; display: flex; align-items: center; gap: 14px; height: 36px; padding: 0 12px; border-radius: 4px; color: inherit; text-decoration: none; }
+.nav a:hover { background: var(--hover); }
+.nav a .i { width: 16px; height: 16px; }
+.nav a::before { content: ""; position: absolute; left: 0; top: 10px; width: 3px; height: 16px; border-radius: 2px; background: var(--accent); transform: scaleY(0); transition: transform .25s var(--ease); }
+.nav a.on { background: var(--sel); }
+.nav a.on::before { transform: none; }
+.features section { margin-bottom: 36px; }
+.features section h3 { margin-bottom: 10px; }
+.cards { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.card { display: flex; gap: 18px; align-items: center; min-height: 86px; padding: 14px 18px; background: var(--card); border: 1px solid var(--stroke); border-radius: 4px; }
+.card strong { font-weight: 600; }
+.card p { color: var(--text2); font-size: 13px; line-height: 18px; margin-top: 2px; }
+
+.get { display: flex; align-items: center; gap: 20px; margin: 8px 0 40px; }
+.get img { width: 56px; height: 56px; }
+.get div { margin-right: auto; }
+.get p { color: var(--text2); margin-top: 4px; }
+footer { border-top: 1px solid var(--stroke2); padding: 24px 0 40px; font-size: 12px; line-height: 18px; color: var(--text2); }
+footer p { max-width: 90ch; }
+footer p + p { margin-top: 8px; }
+
+@media (max-width: 900px) {
+  .features { grid-template-columns: 1fr; }
+  .nav { display: none; }
+  .shot { width: calc(100% + 48px); margin: 0 -24px; }
+  .runs { grid-template-columns: repeat(2, 1fr); }
+  .runs li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (max-width: 620px) {
+  .cards { grid-template-columns: 1fr; }
+  .bar a.link { display: none; }
+  .hero { padding-top: 48px; }
+  .hero p { font-size: 17px; line-height: 25px; }
+  .panel { padding: 16px; }
+  .get { flex-wrap: wrap; }
+  .get .btn { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+
+/* rc */
+:root { --copy: #0067c0; --move: #c25e00; --arch: #0f7b6c; --link: #4f5bd5; --flyout: rgba(252,252,252,.94); --shadow: 0 8px 16px rgba(0,0,0,.14), 0 0 2px rgba(0,0,0,.18); --deep: 0 32px 64px rgba(0,0,0,.2), 0 2px 21px rgba(0,0,0,.15); }
+@media (prefers-color-scheme: dark) { :root { --copy: #4cc2ff; --move: #ff9f52; --arch: #4cc9b0; --link: #9ca6ff; --flyout: rgba(44,44,44,.94); --shadow: 0 8px 16px rgba(0,0,0,.3), 0 0 2px rgba(0,0,0,.6); --deep: 0 32px 64px rgba(0,0,0,.42), 0 2px 21px rgba(0,0,0,.36); } }
+.hero { display: grid; grid-template-columns: 1fr minmax(0, 560px); gap: 32px 64px; align-items: center; text-align: left; padding: 64px 0 56px; }
+.hero h1 { font-size: clamp(38px, 5vw, 60px); }
+.hero p { margin: 18px 0 28px; }
+.hero .btn { margin: 0 8px 8px 0; }
+.win { display: block; width: 100%; height: auto; border-radius: 8px; box-shadow: var(--deep), 0 0 0 1px var(--stroke2); }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 72px; align-items: center; padding: 56px 0; }
+.split p { color: var(--text2); font-size: 16px; line-height: 24px; margin-top: 10px; max-width: 48ch; }
+.split .win { max-width: 480px; margin: 0 auto; }
+.flip > :first-child { order: 2; }
+.scene { position: relative; min-height: 408px; border-radius: 8px; background: var(--layer); border: 1px solid var(--stroke); overflow: hidden; }
+.dir { position: absolute; left: 32px; top: 32px; width: 124px; padding: 12px 8px 10px; text-align: center; border-radius: 4px; background: var(--sel); border: 1px solid var(--stroke2); }
+.dir svg { display: block; width: 58px; height: 46px; margin: 0 auto 8px; }
+.flyout { position: absolute; left: 118px; top: 84px; width: 232px; margin: 0; padding: 4px; list-style: none; border-radius: 8px; background: var(--flyout); border: 1px solid var(--stroke2); box-shadow: var(--shadow); }
+.flyout li { display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 10px; border-radius: 4px; }
+.flyout li:first-child { background: var(--hover); }
+.flyout .i { width: 16px; height: 16px; }
+.flyout hr { border: 0; border-top: 1px solid var(--stroke2); margin: 4px -4px; }
+.flyout .plain { padding-left: 38px; color: var(--text2); }
+.c-copy { color: var(--copy); } .c-move { color: var(--move); } .c-link { color: var(--link); } .c-arch { color: var(--arch); }
+.rings { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px 28px; margin: 0; padding: 0; list-style: none; text-align: center; color: var(--text2); }
+.rings img { display: block; width: 116px; height: 116px; border-radius: 50%; box-shadow: var(--shadow); margin-bottom: 12px; }
+.pick .on { background: var(--accent); color: var(--on-accent); border-color: transparent; border-bottom-color: var(--accent-line); }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.fields .box { font-size: 15px; height: 40px; }
+.cmd { display: flex; align-items: center; gap: 12px; margin-top: 20px; padding: 8px 8px 8px 16px; background: var(--field); border: 1px solid var(--stroke2); border-radius: 4px; }
+.cmd code { flex: 1; min-width: 0; font: 14px/22px "Cascadia Mono", Consolas, monospace; overflow-wrap: anywhere; }
+.cmd .btn { flex: none; min-width: 124px; }
+.steps { margin: 0 0 40px; }
+.steps ol { margin: 14px 0 0; padding-left: 20px; color: var(--text2); font-size: 15px; line-height: 24px; }
+.steps ol b { color: var(--text); font-weight: 600; }
+.steps > p { margin-top: 20px; color: var(--text2); }
+.steps .cmd { margin-top: 8px; }
+.steps .cmd code { font-size: 12px; line-height: 18px; }
+.steps .btn.accent { margin-top: 20px; }
+@media (max-width: 900px) { .hero, .split { grid-template-columns: 1fr; } .hero { padding-top: 40px; } .flip > :first-child { order: 0; } .split { padding: 36px 0; } }
+@media (max-width: 620px) { .fields { grid-template-columns: 1fr; } .cmd { flex-direction: column; align-items: stretch; padding: 12px; } .dir { left: 16px; top: 20px; } .flyout { left: 84px; top: 80px; } }
+</style>
+</head>
+<body>
+<header class="bar"><div class="wrap"><img src="icon.png" alt=""><b>rc</b>
+  <a class="link" href="#features">Features</a><a class="link" href="https://github.com/MikeLBN/rc/releases">Versions</a><a class="link" href="https://github.com/MikeLBN/rc">GitHub</a>
+  <a class="btn accent" href="#get">Download</a></div></header>
+<main class="wrap">
+  <section class="hero">
+    <div><h1>The copy window Windows should have</h1>
+    <p>rc is a modern interface for robocopy, the fast copy tool already in Windows. It moves files too, archives them with 7-Zip and creates links.</p>
+    <a class="btn accent big" href="https://github.com/MikeLBN/rc/releases/latest/download/rc.zip"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8,3 V10 M5.3,7.3 L8,10 L10.7,7.3 M3,10 V13 H13 V10"/></svg> Download rc.zip</a><a class="btn big" href="https://github.com/MikeLBN/rc">View on GitHub</a>
+    <small>Windows 10 and 11. Free, under 1 MB, no administrator rights. Archives need <a href="https://www.7-zip.org">7-Zip</a>.</small></div>
+    <picture><source srcset="copy-dark.png" media="(prefers-color-scheme: dark)"><img class="win" src="copy-light.png" width="660" height="711" alt="rc copying a folder of videos: 38 percent, a speed graph, the current file and two more jobs in the queue"></picture>
+  </section>
+
+  <section class="split">
+    <div><h2>Drag with the right button</h2><p>Drop files on a folder with the right mouse button and choose what rc does. The usual Windows choices are still there.</p></div>
+    <div class="scene" role="img" aria-label="Explorer’s right-drag menu over a folder, with RC Copy, RC Move, RC Link and RC Archive next to the entries from Windows">
+      <div class="dir"><svg viewBox="0 0 58 46"><path d="M3 8a4 4 0 0 1 4-4h14l6 6h24a4 4 0 0 1 4 4v6H3z" fill="#d79a1e"/><path d="M3 15h52v23a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z" fill="#ffcf57"/></svg>Backup</div>
+      <ul class="flyout"><li><span class="c-copy" style="display:flex"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6,6 H13 V13 H6 Z M10,6 V3 H3 V10 H6"/></svg></span>RC Copy</li><li><span class="c-move" style="display:flex"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5,8 H13 M9.5,4.5 L13,8 L9.5,11.5"/></svg></span>RC Move</li><li><span class="c-link" style="display:flex"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5,9.5 L9.5,6.5 M7,4.5 L8.3,3.2 A3.2,3.2 0 0 1 12.8,7.7 L11.5,9 M9,11.5 L7.7,12.8 A3.2,3.2 0 0 1 3.2,8.3 L4.5,7"/></svg></span>RC Link</li><li><span class="c-arch" style="display:flex"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5,3 H13.5 V6 H2.5 Z M3.5,6 V13 H12.5 V6 M6.5,8.5 H9.5"/></svg></span>RC Archive</li><li style="display:block;height:auto;padding:0" role="separator"><hr></li><li class="plain">Copy here</li><li class="plain">Move here</li><li class="plain">Create shortcuts here</li><li style="display:block;height:auto;padding:0" role="separator"><hr></li><li class="plain">Cancel</li></ul>
+    </div>
+  </section>
+
+  <section class="split flip">
+    <div><h2>Collect first, decide later</h2><p>Open rc on its own and you get the shelf. Drop files on it from as many folders as you like, then copy, move, archive or link them all together.</p></div>
+    <div><picture><source srcset="shelf-dark.png" media="(prefers-color-scheme: dark)"><img class="win" src="shelf-light.png" width="600" height="711" alt="The shelf with two folders and a file, and buttons to copy, move, archive or link them"></picture></div>
+  </section>
+
+  <section class="split">
+    <div><h2>Out of the way, not out of sight</h2><p>Switch to another window and a small ring floats on top. The inner circle is the whole job, the outer one the current file. Each action has its own color.</p></div>
+    <ul class="rings"><li><picture><source srcset="widget-copy-dark.png" media="(prefers-color-scheme: dark)"><img class="" src="widget-copy-light.png" width="164" height="164" alt=""></picture>Copying</li><li><picture><source srcset="widget-move-dark.png" media="(prefers-color-scheme: dark)"><img class="" src="widget-move-light.png" width="164" height="164" alt=""></picture>Moving</li><li><picture><source srcset="widget-archive-dark.png" media="(prefers-color-scheme: dark)"><img class="" src="widget-archive-light.png" width="164" height="164" alt=""></picture>Archiving</li><li><picture><source srcset="widget-paused-dark.png" media="(prefers-color-scheme: dark)"><img class="" src="widget-paused-light.png" width="164" height="164" alt=""></picture>Paused</li><li><picture><source srcset="widget-failed-dark.png" media="(prefers-color-scheme: dark)"><img class="" src="widget-failed-light.png" width="164" height="164" alt=""></picture>Failed</li></ul>
+  </section>
+
+  <section class="try">
+    <h2>One command does it</h2>
+    <p>Everything rc does also works from a script or a scheduled task. Put a command together here.</p>
+    <div class="panel">
+      <div class="pick" id="act" style="margin-top:0"><button class="btn on" type="button" data-a="copy">Copy</button><button class="btn" type="button" data-a="move">Move</button><button class="btn" type="button" data-a="archive">Archive</button><button class="btn" type="button" data-a="link">Create links</button></div>
+      <div class="fields"><div><label for="from">File or folder</label><input class="box" id="from" spellcheck="false" autocomplete="off" value="D:\Holiday videos"></div>
+      <div><label for="to">To this folder. Leave empty to choose it each time</label><input class="box" id="to" spellcheck="false" autocomplete="off" value="\\server\backup"></div></div>
+      <div class="cmd"><code id="cmd">rc -copy "\\server\backup" "D:\Holiday videos"</code><button class="btn copy" type="button">Copy command</button></div>
+    </div>
+  </section>
+
+  <div class="features" id="features">
+    <h2>Everything it does</h2>
+    <nav class="nav" aria-label="Features"><a href="#watch"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5,2.5 V13.5 H13.5 M4.5,10.5 L7,7 L9.5,9 L13,4.5"/></svg>Watch it work</a><a href="#safe"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8,2.2 L13,4 V8 C13,11 10.6,13 8,14 C5.4,13 3,11 3,8 V4 Z"/></svg>Keep files safe</a><a href="#explorer"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5,12.5 V3.5 H6.5 L8,5 H13.5 V12.5 Z"/></svg>At home in Explorer</a><a href="#native"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3,3 H7.3 V7.3 H3 Z M8.7,3 H13 V7.3 H8.7 Z M3,8.7 H7.3 V13 H3 Z M8.7,8.7 H13 V13 H8.7 Z"/></svg>Feels like Windows</a></nav>
+    <div><section id="watch"><h3>Watch it work</h3><ul class="cards"><li class="card"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5,2.5 V13.5 H13.5 M4.5,10.5 L7,7 L9.5,9 L13,4.5"/></svg><div><strong>Everything at once</strong><p>Overall progress, the current file, a speed graph and the time left.</p></div></li><li class="card"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5,3.5 V12.5 M10.5,3.5 V12.5"/></svg><div><strong>Pause and resume</strong><p>Freeze a big copy while you need the disk or the network.</p></div></li><li class="card"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6,4 H13 M6,8 H13 M6,12 H13 M3,4 H3.1 M3,8 H3.1 M3,12 H3.1"/></svg><div><strong>A real queue</strong><p>Start more while one is running. They wait their turn, and each can be canceled.</p></div></li><li class="card"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5,8 A5.5,5.5 0 1 1 8,2.5 M8,5 A3,3 0 1 1 5,8"/></svg><div><strong>Floating widget</strong><p>A small ring shows the speed when the window is out of sight. Click it to go back.</p></div></li></ul></section><section id="safe"><h3>Keep files safe</h3><ul class="cards"><li class="card"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8,2.6 L14,13 H2 Z M8,6.4 V9.4 M8,11.1 V11.2"/></svg><div><strong>Files already there?</strong><p>Replace all, skip all, replace only older ones, or choose for each file.</p></div></li><li class="card"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5,8 H13 M9.5,4.5 L13,8 L9.5,11.5"/></svg><div><strong>Careful moving</strong><p>An original is deleted only after its copy is finished.</p></div></li><li class="card"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4,7 H12 V13 H4 Z M5.5,7 V5 A2.5,2.5 0 0 1 10.5,5 V7"/></svg><div><strong>Files in use</strong><p>If a program holds a file open, rc copies it and tells you the original is still there.</p></div></li><li class="card"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5,3 H13.5 V6 H2.5 Z M3.5,6 V13 H12.5 V6 M6.5,8.5 H9.5"/></svg><div><strong>Tested archives</strong><p>rc can test each new archive, and removes one that broke or was canceled.</p></div></li></ul></section><section id="explorer"><h3>At home in Explorer</h3><ul class="cards"><li class="card"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5,6 A3.5,3.5 0 0 1 11.5,6 V10 A3.5,3.5 0 0 1 4.5,10 Z M8,2.5 V7 M4.5,7 H11.5"/></svg><div><strong>Right-drag menu</strong><p>Copy, move, link or archive, right where you drop. Keep only the entries you want.</p></div></li><li class="card"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8,2.5 L9.7,6.1 L13.6,6.6 L10.7,9.3 L11.5,13.2 L8,11.3 L4.5,13.2 L5.3,9.3 L2.4,6.6 L6.3,6.1 Z"/></svg><div><strong>Send To favorites</strong><p>Your usual folders, one right-click away. Each has its own action.</p></div></li><li class="card"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5,12.5 V3.5 H6.5 L8,5 H13.5 V12.5 Z"/></svg><div><strong>The shelf</strong><p>Collect files from many folders, then act on all of them together.</p></div></li><li class="card"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5,3 H13.5 V13 H2.5 Z M5,6 L7,8 L5,10 M8.5,10.3 H11"/></svg><div><strong>Command line</strong><p>Use it in scripts and scheduled tasks. The built-in help has examples to copy.</p></div></li></ul></section><section id="native"><h3>Feels like Windows</h3><ul class="cards"><li class="card"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.8,9.6 A5.3,5.3 0 1 1 6.4,3.2 A4.3,4.3 0 0 0 12.8,9.6 Z"/></svg><div><strong>Light and dark</strong><p>Follows your Windows setting, or pick one.</p></div></li><li class="card"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8,2.2 L13,4 V8 C13,11 10.6,13 8,14 C5.4,13 3,11 3,8 V4 Z"/></svg><div><strong>No administrator rights</strong><p>Installs for you only, and uninstalls from Windows Settings.</p></div></li><li class="card"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8,3 V10 M5.3,7.3 L8,10 L10.7,7.3 M3,10 V13 H13 V10"/></svg><div><strong>Updates itself</strong><p>One click, even while Explorer is using the menu.</p></div></li><li class="card"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M9,2.2 L3.8,9 H7.6 L6.8,13.8 L12.2,6.8 H8.3 Z"/></svg><div><strong>Robocopy underneath</strong><p>The fast copy tool already in Windows does the copying.</p></div></li></ul></section></div>
+  </div>
+
+  <section class="panel steps" id="get"><h2>Get rc</h2>
+    <ol><li>Download <b>rc.zip</b> and unzip it.</li><li>Open <b>rc.exe</b>. Setup lets you choose what rc adds to Windows.</li><li>Click <b>Install</b>. That’s all.</li></ol>
+    <a class="btn accent big" href="https://github.com/MikeLBN/rc/releases/latest/download/rc.zip"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8,3 V10 M5.3,7.3 L8,10 L10.7,7.3 M3,10 V13 H13 V10"/></svg> Download rc.zip</a>
+    <p>Or paste this into Command Prompt. It downloads rc and opens Setup.</p>
+    <div class="cmd"><code>cd /d &quot;%TEMP%&quot; &amp;&amp; curl -fsSL -o rc.zip https://github.com/MikeLBN/rc/releases/latest/download/rc.zip &amp;&amp; (rd /s /q rc-setup 2&gt;nul &amp; mkdir rc-setup) &amp;&amp; tar -xf rc.zip -C rc-setup &amp;&amp; start &quot;&quot; rc-setup\rc.exe -setup</code><button class="btn copy" type="button">Copy command</button></div>
+    <p>rc isn’t signed, so Windows may warn you the first time you open it.</p></section>
+</main>
+<footer><div class="wrap">
+  <p>Made by Claude, Anthropic’s AI model, directed by MikeLBN. Free under the <a href="https://github.com/MikeLBN/rc/blob/main/LICENSE">MIT license</a>. Provided as is, without any warranty or liability: you use it at your own risk.</p>
+  <p>Not an official product of Anthropic, Microsoft or 7-Zip. Windows is a trademark of Microsoft.</p>
+</div></footer>
+<script>
+(function () {
+  var act = "copy", from = document.getElementById("from"), to = document.getElementById("to"), cmd = document.getElementById("cmd");
+  function q(s) { return '"' + s.trim().replace(/"/g, "") + '"'; }
+  function build() { cmd.textContent = "rc -" + act + " " + (to.value.trim() ? q(to.value) : "?") + " " + q(from.value || "D:\\Files"); }
+  from.oninput = to.oninput = build;
+  document.getElementById("act").onclick = function (e) { if (!e.target.dataset.a) return; act = e.target.dataset.a; [].forEach.call(this.children, function (b) { b.classList.toggle("on", b === e.target); b.setAttribute("aria-pressed", b === e.target); }); build(); };
+  build();
+  [].forEach.call(document.querySelectorAll(".copy"), function (b) { b.onclick = function () { navigator.clipboard.writeText(b.parentNode.querySelector("code").textContent).then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy command"; }, 1600); }); }; });
+  var links = [].slice.call(document.querySelectorAll(".nav a")), parts = links.map(function (a) { return document.querySelector(a.getAttribute("href")); }), queued;
+  function follow() { queued = false; var on = 0; parts.forEach(function (p, i) { if (p.getBoundingClientRect().top < innerHeight * .4) on = i; }); links.forEach(function (a, i) { a.classList.toggle("on", i === on); }); }
+  addEventListener("scroll", function () { if (!queued) { queued = true; requestAnimationFrame(follow); } }, { passive: true });
+  follow();
+})();
+</script>
+</body>
+</html>

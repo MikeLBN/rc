@@ -1,5 +1,9 @@
 # rc
 
+[Website](https://mikelbn.github.io/rc/) | [Download](https://github.com/MikeLBN/rc/releases/latest/download/rc.zip)
+
+<img src="docs/copy-dark.png" width="560" alt="rc copying a folder, with a speed graph, the current file and the queue">
+
 `rc.exe` copies, moves, archives and links files with a fast progress window - robocopy, 7-Zip and mklink underneath. `rc-shell.dll` adds **RC Copy**, **RC Move**, **RC Link** and **RC Archive** to Explorer's right-drag menu.
 
 Native Windows only: C# on .NET Framework 4.8 (built into Windows 10/11), compiled with Windows' own compiler; the shell handler is a small C++ DLL. The window uses the standard Windows controls (rounded Windows 11 buttons and progress bars, command links, Segoe UI Variable) and follows light/dark mode. No console window, nothing to install except 7-Zip for archives.

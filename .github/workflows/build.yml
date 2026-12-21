@@ -3,6 +3,7 @@ name: build
 on:
   push:
     branches: [ main ]
+    paths-ignore: [ 'docs/**', '*.md', 'LICENSE' ]     # the website and texts don't need a new release
   pull_request:
   workflow_dispatch:
 
