@@ -113,6 +113,17 @@ GitHub Actions builds both on every push to `main`, runs the tests - including r
 Releases are numbered `vMAJOR.MINOR.PATCH`. `MAJOR.MINOR` comes from the `VERSION` file; every push to `main` builds,
 tests and publishes the next patch release (v1.0.0, v1.0.1, ...). Edit `VERSION` to start a new minor or major version.
 
-## Credits
+## Disclaimer
 
-rc was written by Claude, Anthropic's AI model, directed by MikeLBN: he set the requirements, tried each version and steered every change; Claude wrote the code, tests and build.
+**Made by Claude, Anthropic's AI model, directed by MikeLBN.** MikeLBN decided what it should do and steered the changes; Claude wrote the code.
+
+It is provided "as is", without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose and noninfringement. In no event shall MikeLBN, or anyone else involved in making it, be liable for any claim, damages, loss of data or other liability arising from the software or from using it. You use it at your own risk, so keep backups of anything that matters.
+
+It is not an official product of Anthropic or of any company whose products it works with. Names and trademarks belong to their owners.
+
+## Dependencies
+
+- .NET Framework 4.8 (part of Windows)
+- robocopy and mklink (part of Windows)
+- [7-Zip](https://www.7-zip.org), for backups. Installed separately
+- Microsoft Visual C++ runtime, built into `rc-shell.dll`
