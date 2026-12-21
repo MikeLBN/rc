@@ -135,6 +135,33 @@ static HBITMAP Icon(UINT entry, int size, COLORREF color)
     return bmp;
 }
 
+// rc's own icon, taken from rc.exe, for the "rc" submenu
+static HBITMAP AppIcon(int size)
+{
+    HICON icon = nullptr;
+    UINT id = 0;
+    std::wstring exe = ModuleDir() + L"rc.exe";
+    if (exe.size() >= MAX_PATH || PrivateExtractIconsW(exe.c_str(), 0, size, size, &icon, &id, 1, 0) != 1 || !icon) return nullptr;
+    BITMAPINFO bi = {};
+    bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+    bi.bmiHeader.biWidth = size;
+    bi.bmiHeader.biHeight = -size;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    void* px = nullptr;
+    HBITMAP bmp = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &px, nullptr, 0);
+    HDC dc = bmp ? CreateCompatibleDC(nullptr) : nullptr;
+    if (dc)
+    {
+        HGDIOBJ old = SelectObject(dc, bmp);
+        DrawIconEx(dc, 0, 0, icon, size, size, 0, nullptr, DI_NORMAL);
+        SelectObject(dc, old);
+        DeleteDC(dc);
+    }
+    DestroyIcon(icon);
+    return bmp;
+}
+
 static int IconSize()
 {
     POINT p = {};
@@ -150,7 +177,7 @@ class RcDrag : public IShellExtInit, public IContextMenu
     LONG m_ref = 1;
     std::wstring m_target;
     std::vector<std::wstring> m_items;
-    HBITMAP m_icons[kCount] = {};        // the menu only borrows them
+    HBITMAP m_icons[kCount + 1] = {};        // the menu only borrows them
 
 public:
     RcDrag() { InterlockedIncrement(&g_objects); }
@@ -229,6 +256,7 @@ public:
             mii.hSubMenu = sub;
             mii.dwTypeData = const_cast<LPWSTR>(L"rc");
             InsertMenuItemW(menu, index, TRUE, &mii);
+            SetIcon(menu, idFirst + kCount, kCount);
             return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, kCount + 1);
         }
         UINT pos = index;
@@ -259,7 +287,7 @@ public:
 private:
     void SetIcon(HMENU menu, UINT id, UINT entry)
     {
-        if (!m_icons[entry]) m_icons[entry] = Icon(entry, IconSize(), (DarkApps() ? kDark : kLight)[entry]);
+        if (!m_icons[entry]) m_icons[entry] = entry == kCount ? AppIcon(IconSize()) : Icon(entry, IconSize(), (DarkApps() ? kDark : kLight)[entry]);
         if (!m_icons[entry]) return;
         MENUITEMINFOW mii = {};
         mii.cbSize = sizeof(mii);
