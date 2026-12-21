@@ -80,7 +80,7 @@ Setup adds it; by hand: `rc.exe -register` (`-quiet`: no message) and `rc.exe -u
 - **Right-drag menu** - which of RC Copy / Move / Link / Archive appear, optionally grouped in an **rc** submenu
 - **Archive** - use these settings, or **Choose each time** (a small window asks for format, compression, test and time before each archive); compression (store to ultra), 7z or zip, test each archive, always add the time to the name
 - **Links** - ask each time, automatic, symbolic link, hard link or junction
-- **Window** - theme (same as Windows, light, dark), close when done, keep on top
+- **Window** - theme (same as Windows, light, dark), close when done, keep on top, floating progress widget
 - **Installation** - where rc is installed, and **Open Setup** to change what's installed or uninstall
 
 ## The shelf
@@ -95,6 +95,7 @@ Start menu **rc** (or `rc.exe` on its own) opens the shelf: drag files and folde
 - **Queue:** anything started while a window is busy is queued and runs next (links run straight away). The window lists the whole queue, the running operation first, and the x on each row cancels it; the speed graph carries on across the operations of one queue
 - **Moving files that are in use:** if a program has a file open, rc copies it but can't delete the original; it says exactly that (copied, original still in the source because it is in use) instead of reporting a failure
 - **Close when done**, **Keep on top**
+- **Floating progress widget:** while an operation runs (or waits in the queue) and rc's window isn't in focus, a small circle floats above other windows: the thick inner ring is the whole operation, the thin outer ring the current file, the speed is in the middle (yellow when paused, red if it failed). Hover for details (progress, time left, current file, speed, what's waiting); click to bring rc's window back; drag to move it - it remembers the spot. Switch it off in Settings > Window
 - Move deletes a source file only after it was copied; a canceled or broken archive is removed
 
 - **Dark mode** follows Windows' app setting (Settings > Personalization > Colors). To force one, put `Theme=dark` or `Theme=light` in `%LOCALAPPDATA%\rc\settings.ini`.

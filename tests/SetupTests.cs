@@ -259,10 +259,12 @@ static partial class Tests
         Application.EnableVisualStyles();
         Theme.Init();
         WindowTests("light");
+        WidgetWindowTests("light");
         string before = Settings.Get("Theme", "system");
         Settings.Set("Theme", "dark");
         Theme.Init();
         WindowTests("dark");
+        WidgetWindowTests("dark");
         Settings.Set("Theme", before);
         try { Directory.Delete(root, true); } catch { }
     }

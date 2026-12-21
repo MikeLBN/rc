@@ -32,6 +32,7 @@ static partial class Tests
         CommandLineTests();
         ParserTests();
         UiLogicTests();
+        WidgetLogicTests();
         FavoriteLogicTests();
         if (Environment.OSVersion.Platform == PlatformID.Win32NT) { JobTests(); SetupTestsOnWindows(); }
         else Console.WriteLine("(job tests skipped - not Windows)");

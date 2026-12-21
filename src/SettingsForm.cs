@@ -44,7 +44,7 @@ namespace Rc
     /// <summary>Settings, laid out like Windows 11 Settings: cards with a description and the control on the right.</summary>
     public class SettingsForm : CardsForm
     {
-        readonly ToggleSwitch mCopy, mMove, mLink, mBackup, mSub, bTest, bTime, wClose, wTop;
+        readonly ToggleSwitch mCopy, mMove, mLink, mBackup, mSub, bTest, bTime, wClose, wTop, wWidget;
         readonly FluentDropdown bAsk, bLevel, bFormat, lType, wTheme;
         readonly FlowLayoutPanel favPanel;
         readonly Label notRegistered;
@@ -110,6 +110,7 @@ namespace Rc
             wTheme = Choice("Theme", "Takes effect the next time rc opens", ThemeNames, Math.Max(0, Array.IndexOf(Themes, Settings.Get("Theme", "system"))));
             wClose = Row("Close when done", "Close the window a few seconds after everything succeeded", Settings.GetBool("CloseOnDone", false));
             wTop = Row("Keep on top", "Keep the progress window above other windows", Settings.GetBool("OnTop", false));
+            wWidget = Row("Floating progress widget", "Show a small progress circle while rc's window isn't in focus", ProgressWidget.IsOn);
 
             Heading("Installation");
             ShowInstallCard();
@@ -222,6 +223,7 @@ namespace Rc
             Settings.Set("Theme", Themes[wTheme.SelectedIndex]);
             Settings.SetBool("CloseOnDone", wClose.Checked);
             Settings.SetBool("OnTop", wTop.Checked);
+            ProgressWidget.IsOn = wWidget.Checked;
             return true;
         }
     }

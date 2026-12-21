@@ -30,6 +30,8 @@ namespace Rc
         ToggleSwitch closeOnDoneBox, onTopBox;
         System.Windows.Forms.Timer timer;
         readonly TaskbarProgress taskbar = new TaskbarProgress();
+        ProgressWidget widget;
+        bool widgetEnabled = ProgressWidget.IsOn;
 
         // state
         JobSpec spec;
@@ -167,7 +169,7 @@ namespace Rc
             };
 
             timer = new System.Windows.Forms.Timer { Interval = 200 };
-            timer.Tick += (s, e) => Tick();
+            timer.Tick += (s, e) => { Tick(); UpdateWidget(); };
         }
 
         void ShowFileCard(bool on)
@@ -449,7 +451,7 @@ namespace Rc
             try
             {
                 double now = clock.Elapsed.TotalSeconds;
-                if (now - lastQueueCheck >= 1) { lastQueueCheck = now; RefreshQueue(); }
+                if (now - lastQueueCheck >= 1) { lastQueueCheck = now; RefreshQueue(); widgetEnabled = ProgressWidget.IsOn; }
                 if (asking) return;
                 if (!started && now > 1.5) Kickoff();
 
@@ -535,6 +537,53 @@ namespace Rc
             catch (Exception ex) { statusLbl.Text = "Display error: " + ex.Message; }
         }
 
+        // ------------------------------------------------------------------ floating widget
+        /// <summary>Shows the floating widget while an operation runs (or waits in the queue) and no rc window has the focus.</summary>
+        void UpdateWidget()
+        {
+            try
+            {
+                bool running = state == "running" && st != null && !st.Done;
+                bool busy = running || (useQueue && queueCount > 0 && spec != null);
+                bool show = ProgressWidget.Shows(widgetEnabled, ProgressWidget.RcHasFocus(), busy) && !IsDisposed && Visible;
+                if (!show)
+                {
+                    if (widget != null && widget.Visible) widget.Hide();
+                    return;
+                }
+                if (widget == null)
+                {
+                    widget = new ProgressWidget();
+                    widget.Clicked += (s, e) => BringBack();
+                }
+                var ws = new WidgetState
+                {
+                    Pct = bar.Value,
+                    FilePct = running && fileCard.Visible ? st.FilePct : -1,
+                    Speed = running && st.Running && !paused ? st.Speed : 0,
+                    Paused = paused,
+                    Measuring = running && !st.Running,
+                    Bar = st != null && st.Done ? (st.Result == "error" ? BarState.Error : st.Result == "ok" ? BarState.Normal : BarState.Paused) : BarState.Normal,
+                    Accent = Theme.Accent(spec.Mode),
+                };
+                string text = ProgressWidget.TooltipText(WindowTitle(spec), running ? phaseLbl.Text : "Next one starts in a moment", bar.Value, running ? statusLbl.Text : "",
+                                                         running && fileCard.Visible ? st.FileName : "", running && fileCard.Visible ? st.FileInfo : "",
+                                                         ws.Speed, paused, queueCount);
+                widget.SetState(ws, text);
+                if (!widget.Visible) { widget.KeepOnScreen(); widget.Show(); }
+            }
+            catch (Exception ex) { Log.Write("warn", "floating widget: " + ex.Message); }
+        }
+
+        /// <summary>Widget clicked: the progress window comes back (restored if it was minimized) and takes the focus.</summary>
+        void BringBack()
+        {
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            Show();
+            Activate();
+            if (widget != null) widget.Hide();
+        }
+
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             bool running = state == "running";
@@ -549,12 +598,14 @@ namespace Rc
                 RequestCancel();
             }
             timer.Stop();
+            if (widget != null) widget.Hide();
             base.OnFormClosing(e);
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             base.OnFormClosed(e);
+            if (widget != null) { widget.Dispose(); widget = null; }
             // give a cancelled job time to clean up (e.g. delete an unfinished archive)
             if (worker != null && worker.IsAlive) worker.Join(20000);
         }
