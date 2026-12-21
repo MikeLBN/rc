@@ -127,3 +127,7 @@ It is not an official product of Anthropic or of any company whose products it w
 - robocopy and mklink (part of Windows)
 - [7-Zip](https://www.7-zip.org), for backups. Installed separately
 - Microsoft Visual C++ runtime, built into `rc-shell.dll`
+
+## License
+
+[MIT](LICENSE)
