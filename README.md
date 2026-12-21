@@ -65,7 +65,7 @@ Each favorite is a shortcut in `shell:sendto` that runs rc - Explorer adds the s
 
 ### Right-drag menu
 
-Right-drag files or folders onto a folder:
+Right-drag files or folders onto a folder. Each entry has its own icon and color, in light and dark mode:
 
 | Entry | Does |
 |---|---|

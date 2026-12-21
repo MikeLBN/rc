@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 #include <new>
+#include <cmath>
 
 // {487C69CC-7126-45CA-B540-D7145AEB9607}
 static const CLSID CLSID_RcDrag = { 0x487c69cc, 0x7126, 0x45ca, { 0xb5, 0x40, 0xd7, 0x14, 0x5a, 0xeb, 0x96, 0x07 } };
@@ -53,15 +54,107 @@ static std::wstring ModuleDir()
     return slash == std::wstring::npos ? L"" : path.substr(0, slash + 1);
 }
 
+// ---- menu icons: line drawings on a 16 x 16 grid, drawn at the size and in the theme of the menu
+
+struct Pt { float x, y; };
+typedef std::vector<Pt> Line;
+
+static void Arc(Line& l, float cx, float cy, float r, float from, float to)
+{
+    for (int i = 0; i <= 12; i++)
+    {
+        float a = (from + (to - from) * i / 12) * 3.14159265f / 180;
+        l.push_back({ cx + r * cosf(a), cy + r * sinf(a) });
+    }
+}
+
+static std::vector<Line> Drawing(UINT entry)
+{
+    switch (entry)
+    {
+    case 0: return { { {6.5f,6.5f}, {13.5f,6.5f}, {13.5f,13.5f}, {6.5f,13.5f}, {6.5f,6.5f} }, { {10.5f,6.5f}, {10.5f,2.5f}, {2.5f,2.5f}, {2.5f,10.5f}, {6.5f,10.5f} } };
+    case 1: return { { {2.5f,8}, {13,8} }, { {9.5f,4.5f}, {13,8}, {9.5f,11.5f} } };
+    case 2:
+    {
+        Line a = { {7,4.5f} }, b = { {9,11.5f} };
+        Arc(a, 10.55f, 5.45f, 3.2f, -135, 45); a.push_back({ 11.5f, 9 });
+        Arc(b, 5.45f, 10.55f, 3.2f, 45, 225); b.push_back({ 4.5f, 7 });
+        return { a, b, { {6.5f,9.5f}, {9.5f,6.5f} } };
+    }
+    default: return { { {2.5f,2.5f}, {13.5f,2.5f}, {13.5f,5.5f}, {2.5f,5.5f}, {2.5f,2.5f} }, { {3.5f,5.5f}, {3.5f,13.5f}, {12.5f,13.5f}, {12.5f,5.5f} }, { {6.5f,8.5f}, {9.5f,8.5f} } };
+    }
+}
+
+// the colors rc.exe uses for each action, for a light and a dark menu
+static const COLORREF kLight[] = { RGB(0x00,0x67,0xC0), RGB(0xC2,0x5E,0x00), RGB(0x4F,0x5B,0xD5), RGB(0x0F,0x7B,0x6C) };
+static const COLORREF kDark[]  = { RGB(0x4C,0xC2,0xFF), RGB(0xFF,0x9F,0x52), RGB(0x9C,0xA6,0xFF), RGB(0x4C,0xC9,0xB0) };
+
+static bool DarkApps()
+{
+    DWORD v = 1, size = sizeof(v);
+    RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &v, &size);
+    return v == 0;
+}
+
+static float Distance(float x, float y, Pt a, Pt b)
+{
+    float dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
+    float t = len > 0 ? ((x - a.x) * dx + (y - a.y) * dy) / len : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return hypotf(x - a.x - t * dx, y - a.y - t * dy);
+}
+
+// 32-bit bitmap with alpha, as menus want it (premultiplied). The caller deletes it.
+static HBITMAP Icon(UINT entry, int size, COLORREF color)
+{
+    BITMAPINFO bi = {};
+    bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+    bi.bmiHeader.biWidth = size;
+    bi.bmiHeader.biHeight = -size;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    DWORD* px = nullptr;
+    HBITMAP bmp = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, (void**)&px, nullptr, 0);
+    if (!bmp || !px) return bmp;
+    const std::vector<Line> lines = Drawing(entry);
+    const float k = size / 16.0f, half = k * 1.2f / 2;
+    for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            float d = 1000;
+            for (const Line& l : lines)
+                for (size_t i = 1; i < l.size(); i++)
+                {
+                    float e = Distance(x + 0.5f, y + 0.5f, { l[i - 1].x * k, l[i - 1].y * k }, { l[i].x * k, l[i].y * k });
+                    if (e < d) d = e;
+                }
+            float a = half + 0.5f - d;                  // coverage of this pixel, 0..1
+            a = a < 0 ? 0 : a > 1 ? 1 : a;
+            px[y * size + x] = ((DWORD)(a * 255 + 0.5f) << 24) | ((DWORD)(a * GetRValue(color) + 0.5f) << 16) | ((DWORD)(a * GetGValue(color) + 0.5f) << 8) | (DWORD)(a * GetBValue(color) + 0.5f);
+        }
+    return bmp;
+}
+
+static int IconSize()
+{
+    POINT p = {};
+    GetCursorPos(&p);
+    HWND w = WindowFromPoint(p);
+    UINT dpi = w ? GetDpiForWindow(w) : 0;
+    int size = GetSystemMetricsForDpi(SM_CXSMICON, dpi ? dpi : GetDpiForSystem());
+    return size < 16 ? 16 : size > 64 ? 64 : size;
+}
+
 class RcDrag : public IShellExtInit, public IContextMenu
 {
     LONG m_ref = 1;
     std::wstring m_target;
     std::vector<std::wstring> m_items;
+    HBITMAP m_icons[kCount] = {};        // the menu only borrows them
 
 public:
     RcDrag() { InterlockedIncrement(&g_objects); }
-    virtual ~RcDrag() { InterlockedDecrement(&g_objects); }
+    virtual ~RcDrag() { for (HBITMAP b : m_icons) if (b) DeleteObject(b); InterlockedDecrement(&g_objects); }
 
     // IUnknown
     STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override
@@ -128,7 +221,7 @@ public:
             HMENU sub = CreatePopupMenu();
             if (!sub) return E_OUTOFMEMORY;
             for (UINT i = 0; i < kCount; i++)
-                if (on[i]) AppendMenuW(sub, MF_STRING, idFirst + i, kEntries[i].sub);
+                if (on[i]) { AppendMenuW(sub, MF_STRING, idFirst + i, kEntries[i].sub); SetIcon(sub, idFirst + i, i); }
             MENUITEMINFOW mii = {};
             mii.cbSize = sizeof(mii);
             mii.fMask = MIIM_SUBMENU | MIIM_STRING | MIIM_ID;
@@ -140,7 +233,7 @@ public:
         }
         UINT pos = index;
         for (UINT i = 0; i < kCount; i++)
-            if (on[i]) InsertMenuW(menu, pos++, MF_BYPOSITION | MF_STRING, idFirst + i, kEntries[i].flat);
+            if (on[i]) { InsertMenuW(menu, pos++, MF_BYPOSITION | MF_STRING, idFirst + i, kEntries[i].flat); SetIcon(menu, idFirst + i, i); }
         return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, kCount);
     }
 
@@ -164,6 +257,17 @@ public:
     }
 
 private:
+    void SetIcon(HMENU menu, UINT id, UINT entry)
+    {
+        if (!m_icons[entry]) m_icons[entry] = Icon(entry, IconSize(), (DarkApps() ? kDark : kLight)[entry]);
+        if (!m_icons[entry]) return;
+        MENUITEMINFOW mii = {};
+        mii.cbSize = sizeof(mii);
+        mii.fMask = MIIM_BITMAP;
+        mii.hbmpItem = m_icons[entry];
+        SetMenuItemInfoW(menu, id, FALSE, &mii);
+    }
+
     HRESULT Launch(const wchar_t* mode)
     {
         // the item list goes into a UTF-16 file - command lines are limited to 32K characters
