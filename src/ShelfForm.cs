@@ -46,11 +46,10 @@ namespace Rc
                 using (var p = Theme.Rounded(new RectangleF(e.Bounds.Left, e.Bounds.Top + 1, e.Bounds.Width - 1, e.Bounds.Height - 2), 4))
                 using (var b = new SolidBrush(Color.FromArgb(Theme.Dark ? 22 : 12, Theme.Text))) g.FillPath(b, p);
 
-            // small folder or file mark
-            int h = e.Bounds.Height, cy = e.Bounds.Top + h / 2, d = Font.Height / 2 + 2;
-            var mark = new RectangleF(e.Bounds.Left + 6, cy - d / 2f, d * 1.25f, d);
-            using (var pen = new Pen(dir ? Theme.Amber : Theme.Muted, 1.4f))
-            using (var p = Theme.Rounded(mark, 2)) g.DrawPath(pen, p);
+            // folder or file icon
+            int h = e.Bounds.Height, cy = e.Bounds.Top + h / 2, d = Font.Height + 2;
+            var mark = new RectangleF(e.Bounds.Left + 4, cy - d / 2f, d, d);
+            FluentIcons.Draw(g, dir ? FluentIcons.Folder16Regular : FluentIcons.Document16Regular, mark, dir ? Theme.Amber : Theme.Muted);
 
             var x = XRect(e.Bounds);
             int left = (int)mark.Right + 10;
@@ -67,12 +66,7 @@ namespace Rc
             if (hot)
                 using (var p = Theme.Rounded(new RectangleF(x.X, x.Y, x.Width, x.Height), 4))
                 using (var b = new SolidBrush(Color.FromArgb(Theme.Dark ? 40 : 24, Theme.Red))) g.FillPath(b, p);
-            int m = x.Width / 3;
-            using (var pen = new Pen(hot ? Theme.Red : Theme.Muted, 1.5f))
-            {
-                g.DrawLine(pen, x.Left + m, x.Top + m, x.Right - m, x.Bottom - m);
-                g.DrawLine(pen, x.Right - m, x.Top + m, x.Left + m, x.Bottom - m);
-            }
+            FluentIcons.Draw(g, FluentIcons.Dismiss16Regular, x.Left + x.Width / 2f, x.Top + x.Height / 2f, x.Width * 0.6f, hot ? Theme.Red : Theme.Muted);
         }
 
         void SetHover(int index, bool onX)

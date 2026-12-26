@@ -34,6 +34,7 @@ static partial class Tests
         UiLogicTests();
         WidgetLogicTests();
         BatchTests();
+        IconLogicTests();
         FavoriteLogicTests();
         if (Environment.OSVersion.Platform == PlatformID.Win32NT) { JobTests(); SetupTestsOnWindows(); }
         else Console.WriteLine("(job tests skipped - not Windows)");
@@ -52,7 +53,7 @@ static partial class Tests
         var r = P("-copy \"//server/movies/\" \"D:\\x.mkv\"");
         Check(r.Error == null && r.Job != null, "parse: -copy ok");
         Eq(JobMode.Copy, r.Job.Mode, "parse: mode copy");
-        Eq("\\\\server\\movies", r.Job.Destination, "parse: forward slashes + trailing slash normalised");
+        Eq("\\\\server\\movies", r.Job.Destination, "parse: forward slashes + trailing slash normalized");
         Eq("D:\\x.mkv", r.Job.Paths[0], "parse: path");
 
         r = P("-move \"\\\\server\\series\\\" \"D:\\Show\\\" \"D:\\Show 2\"");
@@ -120,7 +121,7 @@ static partial class Tests
         m = RobocopyJob.RxFile.Match("\t    Nowy plik \t\t      42\tD:\\a\\b.txt");
         Check(m.Success && m.Groups["size"].Value == "42", "robocopy: localized file line");
         m = RobocopyJob.RxFile.Match("\t*EXTRA File \t\t      42\tD:\\a\\b.txt");
-        Check(m.Success && m.Groups["cls"].Value.Trim().StartsWith("*"), "robocopy: extra file recognised");
+        Check(m.Success && m.Groups["cls"].Value.Trim().StartsWith("*"), "robocopy: extra file recognized");
         Check(RobocopyJob.RxPct.IsMatch("  45.3%") && RobocopyJob.RxPct.IsMatch("100%") && RobocopyJob.RxPct.IsMatch(" 7,5%"), "robocopy: percent lines");
         Check(!RobocopyJob.RxPct.IsMatch("  45 files"), "robocopy: non-percent line");
         Check(RobocopyJob.RxError.IsMatch("2026/11/22 16:40:00 ERROR 5 (0x00000005) Copying File D:\\x"), "robocopy: error line");

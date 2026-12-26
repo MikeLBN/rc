@@ -9,7 +9,7 @@ namespace Rc
 {
     static class Fluent
     {
-        // control colours (Windows 11 light / dark)
+        // control colors (Windows 11 light / dark)
         public static Color Fill { get { return Theme.Dark ? Color.FromArgb(0x37, 0x37, 0x37) : Color.FromArgb(0xFD, 0xFD, 0xFD); } }
         public static Color FillHover { get { return Theme.Dark ? Color.FromArgb(0x3D, 0x3D, 0x3D) : Color.FromArgb(0xF6, 0xF6, 0xF6); } }
         public static Color FillPressed { get { return Theme.Dark ? Color.FromArgb(0x30, 0x30, 0x30) : Color.FromArgb(0xF0, 0xF0, 0xF0); } }
@@ -36,7 +36,7 @@ namespace Rc
         }
     }
 
-    /// <summary>Windows 11 button. Accent = filled with the accent colour (the main action).</summary>
+    /// <summary>Windows 11 button. Accent = filled with the accent color (the main action).</summary>
     public class FluentButton : Button
     {
         bool hover, pressed;
@@ -208,8 +208,7 @@ namespace Rc
             if (on)
             {
                 Fluent.FillRound(g, !Enabled ? Fluent.Disabled : hover ? Fluent.Hover(Accent) : Accent, r, 4 * k);
-                using (var pen = new Pen(Theme.OnAccent, 1.6f * k) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
-                    g.DrawLines(pen, new[] { new PointF(r.X + box * 0.24f, y + box * 0.52f), new PointF(r.X + box * 0.42f, y + box * 0.70f), new PointF(r.X + box * 0.76f, y + box * 0.32f) });
+                FluentIcons.Draw(g, FluentIcons.Checkmark16Regular, r.X + r.Width / 2f, r.Y + r.Height / 2f, box * 0.85f, Theme.OnAccent);
             }
             else
             {
@@ -222,7 +221,7 @@ namespace Rc
         }
     }
 
-    /// <summary>Menu colours for light / dark (used by the dropdown).</summary>
+    /// <summary>Menu colors for light / dark (used by the dropdown).</summary>
     public class FluentMenuRenderer : ToolStripRenderer
     {
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
@@ -322,8 +321,7 @@ namespace Rc
             TextRenderer.DrawText(g, items[index], Font, new Rectangle(pad, 0, Width - pad * 3, Height), Theme.Text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             float cx = Width - pad - 4 * k, cy = Height / 2f;
-            using (var pen = new Pen(Theme.Muted, 1.3f * k) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-                g.DrawLines(pen, new[] { new PointF(cx - 4 * k, cy - 2 * k), new PointF(cx, cy + 2 * k), new PointF(cx + 4 * k, cy - 2 * k) });
+            FluentIcons.Draw(g, FluentIcons.ChevronDown16Regular, cx, cy, 14 * k, Theme.Muted);
             if (Focused && ShowFocusCues) Fluent.FocusRing(g, this, 4 * k);
         }
     }
@@ -365,8 +363,7 @@ namespace Rc
                 TextRenderer.DrawText(g, note, f, new Rectangle(pad, Height / 2 + (int)(3 * k), Width - pad * 3, Height / 2 - (int)(3 * k)), Theme.Muted,
                     TextFormatFlags.Top | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             float cx = Width - pad, cy = Height / 2f;
-            using (var pen = new Pen(Theme.Muted, 1.3f * k) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-                g.DrawLines(pen, new[] { new PointF(cx - 2 * k, cy - 4 * k), new PointF(cx + 2 * k, cy), new PointF(cx - 2 * k, cy + 4 * k) });
+            FluentIcons.Draw(g, FluentIcons.ChevronRight16Regular, cx, cy, 14 * k, Theme.Muted);
             if (Focused && ShowFocusCues) Fluent.FocusRing(g, this, 6 * k);
         }
     }

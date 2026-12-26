@@ -54,36 +54,9 @@ static std::wstring ModuleDir()
     return slash == std::wstring::npos ? L"" : path.substr(0, slash + 1);
 }
 
-// ---- menu icons: line drawings on a 16 x 16 grid, drawn at the size and in the theme of the menu
-
-struct Pt { float x, y; };
-typedef std::vector<Pt> Line;
-
-static void Arc(Line& l, float cx, float cy, float r, float from, float to)
-{
-    for (int i = 0; i <= 12; i++)
-    {
-        float a = (from + (to - from) * i / 12) * 3.14159265f / 180;
-        l.push_back({ cx + r * cosf(a), cy + r * sinf(a) });
-    }
-}
-
-static std::vector<Line> Drawing(UINT entry)
-{
-    switch (entry)
-    {
-    case 0: return { { {6.5f,6.5f}, {13.5f,6.5f}, {13.5f,13.5f}, {6.5f,13.5f}, {6.5f,6.5f} }, { {10.5f,6.5f}, {10.5f,2.5f}, {2.5f,2.5f}, {2.5f,10.5f}, {6.5f,10.5f} } };
-    case 1: return { { {2.5f,8}, {13,8} }, { {9.5f,4.5f}, {13,8}, {9.5f,11.5f} } };
-    case 2:
-    {
-        Line a = { {7,4.5f} }, b = { {9,11.5f} };
-        Arc(a, 10.55f, 5.45f, 3.2f, -135, 45); a.push_back({ 11.5f, 9 });
-        Arc(b, 5.45f, 10.55f, 3.2f, 45, 225); b.push_back({ 4.5f, 7 });
-        return { a, b, { {6.5f,9.5f}, {9.5f,6.5f} } };
-    }
-    default: return { { {2.5f,2.5f}, {13.5f,2.5f}, {13.5f,5.5f}, {2.5f,5.5f}, {2.5f,2.5f} }, { {3.5f,5.5f}, {3.5f,13.5f}, {12.5f,13.5f}, {12.5f,5.5f} }, { {6.5f,8.5f}, {9.5f,8.5f} } };
-    }
-}
+// ---- menu icons: Microsoft's Fluent UI System Icons (MIT), filled at the size and in the theme of the menu
+#include "fluent_icons.h"
+#include "fluent_raster.h"
 
 // the colors rc.exe uses for each action, for a light and a dark menu
 static const COLORREF kLight[] = { RGB(0x00,0x67,0xC0), RGB(0xC2,0x5E,0x00), RGB(0x4F,0x5B,0xD5), RGB(0x0F,0x7B,0x6C) };
@@ -94,14 +67,6 @@ static bool DarkApps()
     DWORD v = 1, size = sizeof(v);
     RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &v, &size);
     return v == 0;
-}
-
-static float Distance(float x, float y, Pt a, Pt b)
-{
-    float dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
-    float t = len > 0 ? ((x - a.x) * dx + (y - a.y) * dy) / len : 0;
-    t = t < 0 ? 0 : t > 1 ? 1 : t;
-    return hypotf(x - a.x - t * dx, y - a.y - t * dy);
 }
 
 // 32-bit bitmap with alpha, as menus want it (premultiplied). The caller deletes it.
@@ -116,22 +81,12 @@ static HBITMAP Icon(UINT entry, int size, COLORREF color)
     DWORD* px = nullptr;
     HBITMAP bmp = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, (void**)&px, nullptr, 0);
     if (!bmp || !px) return bmp;
-    const std::vector<Line> lines = Drawing(entry);
-    const float k = size / 16.0f, half = k * 1.2f / 2;
-    for (int y = 0; y < size; y++)
-        for (int x = 0; x < size; x++)
-        {
-            float d = 1000;
-            for (const Line& l : lines)
-                for (size_t i = 1; i < l.size(); i++)
-                {
-                    float e = Distance(x + 0.5f, y + 0.5f, { l[i - 1].x * k, l[i - 1].y * k }, { l[i].x * k, l[i].y * k });
-                    if (e < d) d = e;
-                }
-            float a = half + 0.5f - d;                  // coverage of this pixel, 0..1
-            a = a < 0 ? 0 : a > 1 ? 1 : a;
-            px[y * size + x] = ((DWORD)(a * 255 + 0.5f) << 24) | ((DWORD)(a * GetRValue(color) + 0.5f) << 16) | ((DWORD)(a * GetGValue(color) + 0.5f) << 8) | (DWORD)(a * GetBValue(color) + 0.5f);
-        }
+    const std::vector<float> mask = FluentMask(kIcons[entry], kIconGrid, size);
+    for (int i = 0; i < size * size; i++)
+    {
+        float a = mask[i];
+        px[i] = ((DWORD)(a * 255 + 0.5f) << 24) | ((DWORD)(a * GetRValue(color) + 0.5f) << 16) | ((DWORD)(a * GetGValue(color) + 0.5f) << 8) | (DWORD)(a * GetBValue(color) + 0.5f);
+    }
     return bmp;
 }
 

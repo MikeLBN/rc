@@ -72,7 +72,7 @@ namespace Rc
             }
         }
 
-        /// <summary>Text on an accent-coloured button: white on the darker light-mode accents, black on the bright dark-mode ones.</summary>
+        /// <summary>Text on an accent-colored button: white on the darker light-mode accents, black on the bright dark-mode ones.</summary>
         public static Color OnAccent { get { return Dark ? Color.Black : Color.White; } }
 
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
@@ -137,7 +137,7 @@ namespace Rc
             return p;
         }
 
-        /// <summary>Window icon: rounded square in the accent colour with a white glyph.</summary>
+        /// <summary>Window icon: rounded square in the accent color with a white glyph.</summary>
         public static Icon MakeIcon(JobMode mode)
         {
             using (var bmp = new Bitmap(32, 32))
@@ -147,35 +147,14 @@ namespace Rc
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     using (var b = new SolidBrush(Accent(mode)))
                     using (var path = Rounded(new RectangleF(1, 1, 30, 30), 6)) g.FillPath(b, path);
-                    using (var w = new SolidBrush(Color.White))
-                    using (var pen = new Pen(Color.White, 3f))
-                    {
-                        if (mode == JobMode.Backup)
-                        {
-                            g.FillRectangle(w, 8, 12, 16, 12);
-                            g.FillRectangle(w, 6, 8, 20, 4);
-                            using (var a = new SolidBrush(Accent(mode))) g.FillRectangle(a, 13, 15, 6, 2);
-                        }
-                        else if (mode == JobMode.Link)
-                        {
-                            pen.Width = 2.5f;
-                            g.DrawArc(pen, 6, 11, 12, 10, 90, 180); g.DrawLine(pen, 12, 11, 15, 11); g.DrawLine(pen, 12, 21, 15, 21);
-                            g.DrawArc(pen, 14, 11, 12, 10, 270, 180); g.DrawLine(pen, 17, 11, 20, 11); g.DrawLine(pen, 17, 21, 20, 21);
-                            g.DrawLine(pen, 12, 16, 20, 16);
-                        }
-                        else
-                        {
-                            g.FillRectangle(w, 7, 14, 11, 4);
-                            g.FillPolygon(w, new[] { new PointF(17, 8), new PointF(26, 16), new PointF(17, 24) });
-                        }
-                    }
+                    FluentIcons.Draw(g, FluentIcons.ForMode(mode, true), new RectangleF(6, 6, 20, 20), Color.White);
                 }
                 return Icon.FromHandle(bmp.GetHicon());
             }
         }
     }
 
-    /// <summary>Form with the theme's colours and (in dark mode) a dark title bar.</summary>
+    /// <summary>Form with the theme's colors and (in dark mode) a dark title bar.</summary>
     public class ThemedForm : Form
     {
         public ThemedForm() { BackColor = Theme.Back; ForeColor = Theme.Text; }
@@ -208,7 +187,7 @@ namespace Rc
 
     public enum BarState { Normal = 1, Error = 2, Paused = 3 }
 
-    /// <summary>Rounded progress bar in the mode's colour (red on error, yellow when paused).</summary>
+    /// <summary>Rounded progress bar in the mode's color (red on error, yellow when paused).</summary>
     public class FlatBar : Control
     {
         double value;
@@ -280,7 +259,7 @@ namespace Rc
         }
     }
 
-    /// <summary>Log list: coloured glyph + wrapped text per line.</summary>
+    /// <summary>Log list: colored icon + wrapped text per line.</summary>
     public class LogView : ListBox
     {
         readonly List<LogEntry> all = new List<LogEntry>();
@@ -307,15 +286,15 @@ namespace Rc
             TopIndex = Math.Max(0, Items.Count - 1);
         }
 
-        static string Glyph(LogKind k)
+        static FluentIcon Glyph(LogKind k)
         {
             switch (k)
             {
-                case LogKind.Ok: return "✔";
-                case LogKind.Err: return "✖";
-                case LogKind.Warn: return "⚠";
-                case LogKind.Head: return "▶";
-                default: return "•";
+                case LogKind.Ok: return FluentIcons.CheckmarkCircle16Filled;
+                case LogKind.Err: return FluentIcons.DismissCircle16Filled;
+                case LogKind.Warn: return FluentIcons.Warning16Filled;
+                case LogKind.Head: return FluentIcons.Play16Filled;
+                default: return FluentIcons.CircleSmall20Filled;
             }
         }
         static Color GlyphColor(LogKind k)
@@ -349,7 +328,10 @@ namespace Rc
             var entry = (LogEntry)Items[e.Index];
             var f = entry.Kind == LogKind.Head ? bold : Font;
             int top = e.Bounds.Top + (entry.Kind == LogKind.Head ? 9 : 2);
-            TextRenderer.DrawText(e.Graphics, Glyph(entry.Kind), f, new Point(e.Bounds.Left, top), GlyphColor(entry.Kind), TextFormatFlags.NoPrefix);
+            // the icon sits on the first line of text, as tall as the letters
+            int line = f.Height;
+            float side = (float)Math.Round(line * 0.9);
+            FluentIcons.Draw(e.Graphics, Glyph(entry.Kind), new RectangleF(e.Bounds.Left + 1, top + (line - side) / 2f, side, side), GlyphColor(entry.Kind));
             var r = new Rectangle(e.Bounds.Left + GlyphWidth, top, e.Bounds.Width - GlyphWidth - 4, e.Bounds.Bottom - top);
             TextRenderer.DrawText(e.Graphics, entry.Text, f, r, entry.Kind == LogKind.Err ? Theme.Red : Theme.Text,
                                   TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix);
@@ -461,7 +443,7 @@ namespace Rc
                 using (var path = Theme.Rounded(new RectangleF(e.Bounds.Left, e.Bounds.Top + 1, e.Bounds.Width - 1, e.Bounds.Height - 2), 4))
                 using (var b = new SolidBrush(Color.FromArgb(Theme.Dark ? 22 : 12, Theme.Text))) g.FillPath(b, path);
 
-            // coloured dot (filled = running now)
+            // colored dot (filled = running now)
             int d = 8, cy = e.Bounds.Top + e.Bounds.Height / 2;
             var dot = new RectangleF(e.Bounds.Left + 6, cy - d / 2f, d, d);
             if (it.Current) using (var b = new SolidBrush(accent)) g.FillEllipse(b, dot);
@@ -492,12 +474,7 @@ namespace Rc
             if (hot)
                 using (var path = Theme.Rounded(new RectangleF(x.X, x.Y, x.Width, x.Height), 4))
                 using (var b = new SolidBrush(Color.FromArgb(Theme.Dark ? 40 : 24, Theme.Red))) g.FillPath(b, path);
-            int m = x.Width / 3;
-            using (var pen = new Pen(hot ? Theme.Red : Theme.Muted, 1.5f))
-            {
-                g.DrawLine(pen, x.Left + m, x.Top + m, x.Right - m, x.Bottom - m);
-                g.DrawLine(pen, x.Right - m, x.Top + m, x.Left + m, x.Bottom - m);
-            }
+            FluentIcons.Draw(g, FluentIcons.Dismiss16Regular, x.Left + x.Width / 2f, x.Top + x.Height / 2f, x.Width * 0.6f, hot ? Theme.Red : Theme.Muted);
         }
 
         void SetHover(int index, bool onX)

@@ -260,11 +260,13 @@ static partial class Tests
         Theme.Init();
         WindowTests("light");
         WidgetWindowTests("light");
+        IconWindowTests("light");
         string before = Settings.Get("Theme", "system");
         Settings.Set("Theme", "dark");
         Theme.Init();
         WindowTests("dark");
         WidgetWindowTests("dark");
+        IconWindowTests("dark");
         Settings.Set("Theme", before);
         try { Directory.Delete(root, true); } catch { }
     }
