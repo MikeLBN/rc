@@ -32,7 +32,7 @@ static partial class Tests
         Eq("...", ProgressWidget.CenterText(new WidgetState { Measuring = true }), "widget: middle shows ... while measuring");
 
         string t = ProgressWidget.TooltipText("Copy to movies", "Copying", 37.4, "1.2 GB of 3.4 GB" + Util.Dot + "file 3 of 12" + Util.Dot + "2 min 10 s left",
-                                              "film.mkv", "54% of 1.1 GB" + Util.Dot + "D:\\Films", 48.2 * 1048576, false, 2);
+                                              "film.mkv", "54% of 1.1 GB" + Util.Dot + "D:\\Films", 48.2 * 1048576, false, 2, "");
         string[] lines = t.Split('\n');
         Eq("Copy to movies \u00B7 37%", lines[0], "tooltip: title and percent");
         Eq("1.2 GB of 3.4 GB \u00B7 file 3 of 12 \u00B7 2 min 10 s left", lines[1], "tooltip: progress and time left (phase 'Copying' left out)");
@@ -40,8 +40,10 @@ static partial class Tests
         Check(lines[3].StartsWith("Speed: "), "tooltip: speed");
         Eq("2 more operations waiting in the queue", lines[4], "tooltip: queue");
         Eq("Click to open rc, drag to move", lines[lines.Length - 1], "tooltip: what a click does");
-        string p = ProgressWidget.TooltipText("Archive to backups", "Compressing  (1 of 2)", 10, "", "", "", 0, true, 1);
+        string p = ProgressWidget.TooltipText("Archive to backups", "Compressing  (1 of 2)", 10, "", "", "", 0, true, 1, "");
         Check(p.Contains("\nPaused\n") && !p.Contains("Speed") && p.Contains("1 more operation waiting"), "tooltip: paused, no speed, one waiting");
+        string q = ProgressWidget.TooltipText("Copy to movies", "Copying", 20, "2.0 GB of 10.0 GB", "", "", 0, false, 1, "50%" + Util.Dot + "file 2 of 4");
+        Check(q.Contains("\nThis operation: 50% \u00B7 file 2 of 4\n"), "tooltip: the running operation's own progress while the total covers the queue");
     }
 
     static void WidgetWindowTests(string suffix)

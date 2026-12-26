@@ -161,7 +161,7 @@ namespace Rc
         }
 
         /// <summary>The hover text: what runs, how far it is, the current file, the speed and what waits in the queue.</summary>
-        public static string TooltipText(string title, string phase, double pct, string status, string fileName, string fileInfo, double speed, bool paused, int waiting)
+        public static string TooltipText(string title, string phase, double pct, string status, string fileName, string fileInfo, double speed, bool paused, int waiting, string opLine)
         {
             const string dot = " \u00B7 ";
             Func<string, string> tidy = t => (t ?? "").Replace(Util.Dot, dot).Trim();
@@ -170,6 +170,7 @@ namespace Rc
             if (paused) lines.Add("Paused");
             else if (!string.IsNullOrEmpty(phase) && phase != "Copying" && phase != "Moving") lines.Add(tidy(phase));
             if (!string.IsNullOrEmpty(status)) lines.Add(tidy(status));
+            if (!string.IsNullOrEmpty(opLine)) lines.Add("This operation: " + tidy(opLine));
             if (!string.IsNullOrEmpty(fileName)) lines.Add("Now: " + tidy(fileName) + (string.IsNullOrEmpty(fileInfo) ? "" : dot + tidy(fileInfo)));
             if (speed > 0 && !paused) lines.Add("Speed: " + Util.Size(speed) + "/s");
             if (waiting > 0) lines.Add(waiting == 1 ? "1 more operation waiting in the queue" : waiting + " more operations waiting in the queue");

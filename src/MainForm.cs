@@ -31,6 +31,12 @@ namespace Rc
         System.Windows.Forms.Timer timer;
         readonly TaskbarProgress taskbar = new TaskbarProgress();
         ProgressWidget widget;
+        // the whole queue's progress: finished operations of this run, the running one, the waiting ones (sized in the background)
+        readonly BatchProgress batch = new BatchProgress();
+        readonly QueueSizer sizer = new QueueSizer();
+        List<double> waitingSizes = new List<double>();
+        double curEstimate = -1;               // the running operation's size measured while it was waiting (-1 = none)
+        string opLine = "";                    // the running operation's own progress, while the bar shows the queue
         bool widgetEnabled = ProgressWidget.IsOn;
 
         // state
@@ -244,8 +250,8 @@ namespace Rc
             if (started) return;
             started = true;
             RefreshQueue();
-            if (firstJob != null) StartJob(firstJob);
-            else if (useQueue) { var j = JobQueue.Pop(); RefreshQueue(); if (j != null) StartJob(j); }
+            if (firstJob != null) StartJob(firstJob, -1);
+            else if (useQueue) { double est; var j = PopNext(out est); RefreshQueue(); if (j != null) StartJob(j, est); }
             firstJob = null;
         }
 
@@ -276,7 +282,28 @@ namespace Rc
             }
         }
 
-        void StartJob(JobSpec j)
+        /// <summary>Takes the next operation out of the queue, with the size measured while it waited (-1 if not measured).</summary>
+        JobSpec PopNext(out double estimate)
+        {
+            var files = JobQueue.Files();
+            estimate = files.Length > 0 ? sizer.Peek(files[0]) : -1;
+            return JobQueue.Pop();
+        }
+
+        /// <summary>The running operation's bytes: its own measurement once it has one, else the size measured while it waited (-1 = unknown).</summary>
+        double CurWeight()
+        {
+            if (st == null) return -1;
+            if (st.Weight > 0 || st.Running || st.Done) return st.Weight;
+            return curEstimate;
+        }
+
+        BatchProgress.Result BatchNow(bool running)
+        {
+            return batch.Compute(running, CurWeight(), st != null ? st.Pct : 0, waitingSizes);
+        }
+
+        void StartJob(JobSpec j, double estimate)
         {
             runCount++;
             if (runCount > 1) log.Append(new LogEntry(LogKind.Head, j.Label()));
@@ -290,7 +317,8 @@ namespace Rc
             // the next operation of the same queue carries the graph on; a fresh start clears it
             graphContinues = ContinuesGraph(finishedAt, clock.Elapsed.TotalSeconds);
             graphHasSpeed = false;
-            if (!graphContinues) graph.Clear();
+            if (!graphContinues) { graph.Clear(); batch.Reset(); }
+            curEstimate = estimate; opLine = ""; queueView.CurrentDetail = "";
             closeBtn.Text = "Cancel"; closeBtn.SetAccent(false, Theme.Accent(j.Mode)); closeBtn.Enabled = true; AcceptButton = null;
             bar.SetState(BarState.Normal); fileBar.SetState(BarState.Normal);
             pauseBtn.Text = "Pause"; pauseBtn.Enabled = true; pauseBtn.Visible = true;
@@ -318,6 +346,9 @@ namespace Rc
             state = "finished";
             finishedAt = clock.Elapsed.TotalSeconds;
             if (st.Result == "ok") good++; else bad++;
+            double w = Math.Max(0, CurWeight());
+            batch.Finish(st.Result == "ok" ? w : w * Math.Max(0, Math.Min(100, st.Pct)) / 100, w);
+            opLine = ""; queueView.CurrentDetail = "";
             Color col; string phase;
             switch (st.Result)
             {
@@ -344,6 +375,15 @@ namespace Rc
             closeBtn.Text = "Close"; closeBtn.SetAccent(true, Theme.Accent(spec.Mode)); closeBtn.Enabled = true; AcceptButton = closeBtn; closeBtn.Focus();
             Text = phase + " - " + WindowTitle(spec);
             RefreshQueue();
+            if (batch.Finished > 1 || queueCount > 0)
+            {
+                // the bar keeps showing the whole queue: how far it got, and what still waits
+                var bp = BatchNow(false);
+                bar.Value = bp.Pct; pctLbl.Text = Math.Floor(bp.Pct).ToString("N0") + "%";
+                statusLbl.Text = bp.Active ? BatchProgress.StatusText(bp, 0, false)
+                               : Util.Size(bp.Done) + " of " + Util.Size(bp.Total) + Util.Dot + batch.Finished + " operations";
+                if (queueCount > 0) { taskbar.State(Handle, TaskbarState.Normal); taskbar.Value(Handle, bp.Pct); }
+            }
             if (closeOnDoneBox.Checked && st.Result == "ok" && bad == 0 && (!useQueue || JobQueue.Files().Length == 0))
                 closeAt = clock.Elapsed.TotalSeconds + 4;
         }
@@ -402,7 +442,8 @@ namespace Rc
             if (!useQueue) { queueCount = 0; return; }
             var files = JobQueue.Files();
             queueCount = files.Length;
-            if (files.Length == 0) { ShowQueueCard(0); queueView.SetItems(new List<QueueItem>()); return; }
+            if (files.Length == 0) { waitingSizes = new List<double>(); sizer.Keep(new string[0]); ShowQueueCard(0); queueView.SetItems(new List<QueueItem>()); return; }
+            var sizes = new List<double>();
             var items = new List<QueueItem>();
             bool running = state == "running" && spec != null && st != null && !st.Done;
             if (running) items.Add(new QueueItem { Key = "", Text = spec.Label(), Mode = spec.Mode, Current = true });
@@ -416,12 +457,16 @@ namespace Rc
                 if (!queued.TryGetValue(key, out cached))
                 {
                     var j = JobQueue.Read(f);
-                    cached = new QueueItem { Key = key, File = f, Text = j != null ? j.Label() : "?", Mode = j != null ? j.Mode : JobMode.Copy };
+                    cached = new QueueItem { Key = key, File = f, Text = j != null ? j.Label() : "?", Mode = j != null ? j.Mode : JobMode.Copy, Spec = j };
                     queued[key] = cached;
                 }
-                items.Add(new QueueItem { Key = key, File = f, Text = cached.Text, Mode = cached.Mode, Number = ++n });
+                double size = cached.Spec != null ? sizer.Get(f, cached.Spec) : 0;
+                sizes.Add(size);
+                items.Add(new QueueItem { Key = key, File = f, Text = cached.Text, Mode = cached.Mode, Number = ++n, Detail = size >= 0 ? Util.Size(size) : "measuring..." });
             }
             foreach (var k in queued.Keys.Where(k => !seen.Contains(k)).ToList()) queued.Remove(k);
+            waitingSizes = sizes;
+            sizer.Keep(files);
             queueTitleLbl.Text = files.Length == 1 ? "Queue" + Util.Dot + "1 waiting" : "Queue" + Util.Dot + files.Length + " waiting";
             queueView.SetItems(items);
             ShowQueueCard(items.Count);
@@ -493,10 +538,14 @@ namespace Rc
                     }
 
                     phaseLbl.Text = st.Phase;
-                    double pct = Math.Max(0, Math.Min(100, st.Pct));
+                    double opPct = Math.Max(0, Math.Min(100, st.Pct));
+                    var bp = BatchNow(true);
+                    double pct = bp.Active ? bp.Pct : opPct;
                     bar.Value = pct;
                     pctLbl.Text = Math.Floor(pct).ToString("N0") + "%";
-                    statusLbl.Text = st.Status;
+                    statusLbl.Text = bp.Active ? BatchProgress.StatusText(bp, st.Running ? st.Speed : 0, true) : st.Status;
+                    queueView.CurrentDetail = bp.Active ? Math.Floor(opPct).ToString("N0") + "%" : "";
+                    opLine = bp.Active ? Math.Floor(opPct).ToString("N0") + "%" + (string.IsNullOrEmpty(st.Status) ? "" : Util.Dot + st.Status) : "";
                     taskbar.Value(Handle, pct);
                     Text = string.Format("{0:N0}% - {1}{2}", Math.Floor(pct), WindowTitle(spec), queueCount > 0 ? " (+" + queueCount + " queued)" : "");
                     if (!string.IsNullOrEmpty(st.FileName))
@@ -528,9 +577,10 @@ namespace Rc
                     if (now >= nextAt)
                     {
                         nextAt = -1;
-                        var j = JobQueue.Pop();
+                        double est;
+                        var j = PopNext(out est);
                         RefreshQueue();
-                        if (j != null) StartJob(j);
+                        if (j != null) StartJob(j, est);
                     }
                 }
             }
@@ -568,7 +618,7 @@ namespace Rc
                 };
                 string text = ProgressWidget.TooltipText(WindowTitle(spec), running ? phaseLbl.Text : "Next one starts in a moment", bar.Value, running ? statusLbl.Text : "",
                                                          running && fileCard.Visible ? st.FileName : "", running && fileCard.Visible ? st.FileInfo : "",
-                                                         ws.Speed, paused, queueCount);
+                                                         ws.Speed, paused, queueCount, running ? opLine : "");
                 widget.SetState(ws, text);
                 if (!widget.Visible) { widget.KeepOnScreen(); widget.Show(); }
             }
@@ -606,6 +656,7 @@ namespace Rc
         {
             base.OnFormClosed(e);
             if (widget != null) { widget.Dispose(); widget = null; }
+            sizer.Dispose();
             // give a cancelled job time to clean up (e.g. delete an unfinished archive)
             if (worker != null && worker.IsAlive) worker.Join(20000);
         }

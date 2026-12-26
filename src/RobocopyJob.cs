@@ -161,6 +161,7 @@ namespace Rc
             if (!cancelled)
             {
                 S.Add(LogKind.Info, string.Format("{0} file(s), {1} to {2}", files, Util.Size(total), IsMove ? "move" : "copy"));
+                S.Weight = total;
                 S.Phase = IsMove ? "Moving" : "Copying";
                 S.Running = true;
                 Clock.Start();
@@ -413,6 +414,7 @@ namespace Rc
             double speed = rate.Add(now, bytes);
             double eta = speed > 0 ? (total - bytes) / speed : -1;
             S.Pct = total > 0 ? Math.Min(100, bytes / total * 100) : 100;
+            S.Weight = total;
             S.Speed = speed;
             var parts = new List<string> { Util.Size(bytes) + " of " + Util.Size(total), string.Format("file {0} of {1}", idx, files) };
             string e = Util.Eta(eta);

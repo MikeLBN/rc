@@ -380,6 +380,8 @@ namespace Rc
         public JobMode Mode;
         public bool Current;
         public int Number;          // place in the queue (1 = next), 0 for the running operation
+        public string Detail = "";  // right-aligned, muted: size of a waiting operation ("measuring..." until known)
+        public JobSpec Spec;
         public override string ToString() { return Text; }
     }
 
@@ -391,6 +393,20 @@ namespace Rc
         int hover = -1;
         bool hoverX;
         string signature = "";
+        string currentDetail = "";
+
+        /// <summary>Right-aligned text on the running operation's row (its own percent while the bar shows the whole queue).</summary>
+        public string CurrentDetail
+        {
+            get { return currentDetail; }
+            set
+            {
+                value = value ?? "";
+                if (value == currentDetail) return;
+                currentDetail = value;
+                for (int i = 0; i < Items.Count; i++) if (((QueueItem)Items[i]).Current) Invalidate(GetItemRectangle(i));
+            }
+        }
 
         public QueueView()
         {
@@ -412,7 +428,7 @@ namespace Rc
         public void SetItems(List<QueueItem> items)
         {
             var sb = new System.Text.StringBuilder();
-            foreach (var i in items) sb.Append(i.Current ? "*" : "").Append(i.Number).Append(':').Append(i.Key).Append('|').Append(i.Text).Append('\n');
+            foreach (var i in items) sb.Append(i.Current ? "*" : "").Append(i.Number).Append(':').Append(i.Key).Append('|').Append(i.Text).Append('|').Append(i.Detail).Append('\n');
             string sig = sb.ToString();
             if (sig == signature) return;
             signature = sig;
@@ -458,7 +474,16 @@ namespace Rc
             var tagSize = TextRenderer.MeasureText(g, tag, tagFont, new Size(200, e.Bounds.Height), TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
             var tagRect = new Rectangle(left, e.Bounds.Top, tagSize.Width + 2, e.Bounds.Height);
             TextRenderer.DrawText(g, tag, tagFont, tagRect, it.Current ? accent : Theme.Muted, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter);
-            var textRect = new Rectangle(tagRect.Right + 8, e.Bounds.Top, Math.Max(10, x.Left - 8 - tagRect.Right - 8), e.Bounds.Height);
+            string detail = it.Current ? currentDetail : it.Detail ?? "";
+            int detailLeft = x.Left - 8;
+            if (detail.Length > 0)
+            {
+                var ds = TextRenderer.MeasureText(g, detail, Font, new Size(300, e.Bounds.Height), TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+                var dr = new Rectangle(x.Left - 10 - ds.Width, e.Bounds.Top, ds.Width + 2, e.Bounds.Height);
+                TextRenderer.DrawText(g, detail, Font, dr, it.Current ? accent : Theme.Muted, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter);
+                detailLeft = dr.Left - 12;
+            }
+            var textRect = new Rectangle(tagRect.Right + 8, e.Bounds.Top, Math.Max(10, detailLeft - tagRect.Right - 8), e.Bounds.Height);
             TextRenderer.DrawText(g, it.Text, it.Current ? bold : Font, textRect, Theme.Text,
                                   TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
 

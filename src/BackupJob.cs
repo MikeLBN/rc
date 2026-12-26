@@ -83,6 +83,7 @@ namespace Rc
                 S.Add(LogKind.Info, src + Util.Dot + Util.Size(size));
             }
             bool cancelled = S.Cancel;
+            S.Weight = totalSize;
             if (!cancelled && sources.Count == 0) throw new Exception("None of the selected items exist.");
             count = 1; idx = 1;
 

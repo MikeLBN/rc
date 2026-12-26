@@ -197,6 +197,7 @@ namespace Rc
         public volatile string Phase = "Starting...", Status = "", FileName = "", FileInfo = "", Summary = "", AvgText = "";
         public volatile string Result;          // ok | warn | error | cancelled
         public double Pct, FilePct, Speed, PausedSecs;
+        public double Weight;                    // bytes this operation stands for once measured (0 = not known yet); bytes done = Weight * Pct / 100
         public volatile bool Running, Cancel, Paused, Done;
         public volatile Process Proc;
         public readonly ConcurrentQueue<LogEntry> Entries = new ConcurrentQueue<LogEntry>();

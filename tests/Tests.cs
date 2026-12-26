@@ -33,6 +33,7 @@ static partial class Tests
         ParserTests();
         UiLogicTests();
         WidgetLogicTests();
+        BatchTests();
         FavoriteLogicTests();
         if (Environment.OSVersion.Platform == PlatformID.Win32NT) { JobTests(); SetupTestsOnWindows(); }
         else Console.WriteLine("(job tests skipped - not Windows)");
@@ -172,10 +173,13 @@ static partial class Tests
         var st = RunJob(Spec(JobMode.Copy, dst, src, Path.Combine(root, "src", "loose.txt")), null);
         Eq("ok", st.Result, "copy: result ok");
         Check(File.Exists(Path.Combine(dst, "Show", "Season 1", "e01.mkv")) && File.Exists(Path.Combine(dst, "loose.txt")), "copy: files arrived");
+        Eq(400005.0, st.Weight, "copy: the operation's size for the queue total is the bytes it copied");
+        Eq((double)QueueSizer.SizeOf(new[] { src, Path.Combine(root, "src", "loose.txt") }, null), st.Weight, "copy: the waiting estimate matches what a fresh copy moves");
 
         // nothing to do the second time
         st = RunJob(Spec(JobMode.Copy, dst, src), null);
         Check(st.Result == "ok" && st.Summary.StartsWith("Nothing to copy"), "copy: identical files skipped");
+        Eq(0.0, st.Weight, "copy: nothing to copy weighs nothing in the queue total");
 
         // conflict: destination differs -> skip keeps it, replace overwrites it
         string target = Path.Combine(dst, "Show", "a.txt");
@@ -234,6 +238,7 @@ static partial class Tests
             string bdir = Path.Combine(root, "backups");
             st = RunJob(Spec(JobMode.Backup, bdir, src), null);
             Eq("ok", st.Result, "backup: result ok");
+            Eq(400000.0, st.Weight, "backup: the operation's size for the queue total is what it archives");
             Check(Directory.GetFiles(bdir, "Show_*.7z").Length == 1, "backup: archive created");
             st = RunJob(Spec(JobMode.Backup, bdir, src), null);
             Check(Directory.GetFiles(bdir, "Show_*.7z").Length == 2, "backup: second archive gets a new name");
