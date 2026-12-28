@@ -1,0 +1,41 @@
+name: startup timing (temporary)
+on:
+  push:
+    branches: [ snappier ]
+jobs:
+  time:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: cmd
+        run: build.bat
+      - name: Tests
+        shell: cmd
+        run: build\Tests.exe
+      - name: Old release against new build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo MikeLBN/rc --pattern rc.zip
+          Expand-Archive rc.zip old
+          mkdir new | Out-Null; copy build\rc.exe new\
+          $data = "$env:LOCALAPPDATA\rc"; mkdir $data -Force | Out-Null
+          Set-Content "$data\settings.ini" "CloseOnDone=1"
+          mkdir s | Out-Null; Set-Content s\f.txt "hello"
+          $res = @{ old = @(); new = @() }; $arr = @{ old = @(); new = @() }
+          foreach ($i in 0..8) { foreach ($v in 'old','new') {
+            $d = "$pwd\d-$v-$i"; mkdir $d | Out-Null
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $p = Start-Process "$pwd\$v\rc.exe" -ArgumentList "-copy `"$d`" `"$pwd\s\f.txt`"" -PassThru
+            while (!(Test-Path "$d\f.txt") -and $sw.ElapsedMilliseconds -lt 15000) { Start-Sleep -Milliseconds 5 }
+            $a = $sw.ElapsedMilliseconds
+            if (!$p.WaitForExit(20000)) { "HUNG $v $i"; $p.Kill() }
+            $line = Get-ChildItem "$data\logs" | Get-Content | Select-String 'window shown ([\d,]+) ms' | Select-Object -Last 1
+            $w = [int]($line.Matches[0].Groups[1].Value -replace ',','')
+            "RUN $i $v window=$w copied=$a"
+            if ($i -gt 0) { $res[$v] += $w; $arr[$v] += $a }
+          } }
+          foreach ($v in 'old','new') { "MEDIAN $v window=$(($res[$v] | sort)[4]) copied=$(($arr[$v] | sort)[4])" }
+          Get-ChildItem "$data\startup"

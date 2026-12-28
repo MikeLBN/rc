@@ -49,6 +49,7 @@ namespace Rc
         readonly Stopwatch clock = Stopwatch.StartNew();
         double pauseStart, closeAt = -1, nextAt = -1, lastQueueCheck = -10, finishedAt = -1;
         bool graphContinues, graphHasSpeed;   // the graph carries on from the previous operation of the same queue
+        const double QueuePause = 0.3;        // seconds between two queued operations
         int runCount, good, bad, queueCount;
         readonly Dictionary<string, QueueItem> queued = new Dictionary<string, QueueItem>(StringComparer.OrdinalIgnoreCase);
 
@@ -56,8 +57,30 @@ namespace Rc
         {
             firstJob = first;
             this.useQueue = useQueue;
+            if (first != null) BeginWork(first);      // the work starts while the window is still being built
             BuildUi();
         }
+
+        /// <summary>Starts the operation on its own thread; StartJob then shows it.</summary>
+        void BeginWork(JobSpec j)
+        {
+            st = new JobState();
+            st.Wake = () =>
+            {
+                if (IsHandleCreated && !IsDisposed) BeginInvoke(new Action(() => { if (!IsDisposed) { Tick(); UpdateWidget(); } }));
+            };
+            var job = Job.Create(j, st);
+            string head = TitleText(j) + "  (" + SubText(j) + ")";
+            worker = new Thread(() => { Log.Header(head); job.Run(); }) { IsBackground = true, Name = "rc job" };
+            worker.Start();
+        }
+
+        static string TitleText(JobSpec j)
+        {
+            string verb = j.Mode == JobMode.Copy ? "Copying" : j.Mode == JobMode.Move ? "Moving" : j.Mode == JobMode.Backup ? "Archiving" : "Creating links";
+            return verb + (j.Mode == JobMode.Link ? " in " : " to ") + j.Destination;
+        }
+        static string SubText(JobSpec j) { return j.Paths.Count == 1 ? "From " + j.Paths[0] : j.Paths.Count + " items from " + Util.Parent(j.Paths[0]); }
 
         // ------------------------------------------------------------------ layout
         void BuildUi()
@@ -253,6 +276,7 @@ namespace Rc
             if (firstJob != null) StartJob(firstJob, -1);
             else if (useQueue) { double est; var j = PopNext(out est); RefreshQueue(); if (j != null) StartJob(j, est); }
             firstJob = null;
+            Tick();                                // show what the job has done so far right away
         }
 
         void ApplyLook(JobSpec j)
@@ -263,9 +287,8 @@ namespace Rc
             closeOnDoneBox.Accent = accent; onTopBox.Accent = accent; closeOnDoneBox.Invalidate(); onTopBox.Invalidate();
             graph.Accent = accent;
             speedLbl.ForeColor = accent;
-            string verb = j.Mode == JobMode.Copy ? "Copying" : j.Mode == JobMode.Move ? "Moving" : j.Mode == JobMode.Backup ? "Archiving" : "Creating links";
-            titleLbl.Text = verb + (j.Mode == JobMode.Link ? " in " : " to ") + j.Destination;
-            subLbl.Text = j.Paths.Count == 1 ? "From " + j.Paths[0] : j.Paths.Count + " items from " + Util.Parent(j.Paths[0]);
+            titleLbl.Text = TitleText(j);
+            subLbl.Text = SubText(j);
             openBtn.Text = j.Mode == JobMode.Backup ? "Open archive folder" : j.Mode == JobMode.Link ? "Open folder" : "Open destination";
             Text = WindowTitle(j);
         }
@@ -325,12 +348,8 @@ namespace Rc
             paused = false; suspended = null; closeAt = -1;
             taskbar.State(Handle, TaskbarState.Normal); taskbar.Value(Handle, 0);
 
-            Log.Header(titleLbl.Text + "  (" + subLbl.Text + ")");
-            st = new JobState();
-            var job = Job.Create(j, st);
-            worker = new Thread(job.Run) { IsBackground = true, Name = "rc job" };
+            if (!ReferenceEquals(j, firstJob)) BeginWork(j);      // the first one is already running
             state = "running";
-            worker.Start();
             RefreshQueue();
         }
 
@@ -562,7 +581,7 @@ namespace Rc
                         if (!graphContinues || graphHasSpeed) graph.Add(st.Speed);
                         speedLbl.Text = Util.Size(st.Speed) + "/s";
                     }
-                    if (st.Done) { FinishJob(); nextAt = -1; }
+                    if (st.Done) { FinishJob(); nextAt = now + QueuePause; }
                 }
                 else if (closeAt >= 0 && queueCount == 0)
                 {
@@ -573,7 +592,7 @@ namespace Rc
                 else if (useQueue && queueCount > 0)
                 {
                     // idle or finished and something is waiting: start it after a short pause
-                    if (nextAt < 0) nextAt = now + 1.5;
+                    if (nextAt < 0) nextAt = now + QueuePause;
                     if (now >= nextAt)
                     {
                         nextAt = -1;
@@ -636,6 +655,7 @@ namespace Rc
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (!started && firstJob != null) Kickoff();      // closed before the window was fully up: the work is already running
             bool running = state == "running";
             int queued = useQueue ? JobQueue.Files().Length : 0;
             if (running || queued > 0)

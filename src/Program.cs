@@ -13,6 +13,31 @@ namespace Rc
         [STAThread]
         public static int Main()
         {
+            StartProfile();
+            return Run();
+        }
+
+        /// <summary>Windows remembers which methods rc needed at startup and compiles them on the other cores next time.
+        /// One profile per kind of start; it is remade by itself after an update. Purely an optimization, so errors are ignored.</summary>
+        static void StartProfile()
+        {
+            try
+            {
+                string dir = Path.Combine(AppPaths.Data, "startup");
+                Directory.CreateDirectory(dir);
+                var args = Environment.GetCommandLineArgs();
+                string kind = args.Length > 1 ? args[1].TrimStart('-', '/').ToLowerInvariant() : "shelf";
+                if (Array.IndexOf(new[] { "shelf", "copy", "move", "backup", "archive", "link", "settings" }, kind) < 0) kind = "other";
+                System.Runtime.ProfileOptimization.SetProfileRoot(dir);
+                System.Runtime.ProfileOptimization.StartProfile(kind + ".profile");
+            }
+            catch { }
+        }
+
+        // separate from Main, so it's compiled after the profile has started
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static int Run()
+        {
             try { Native.SetProcessDPIAware(); } catch { }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);

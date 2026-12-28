@@ -208,6 +208,11 @@ namespace Rc
         public volatile List<Conflict> Conflicts;
         public volatile ConflictChoice ConflictAnswer;
         public readonly ManualResetEvent Answered = new ManualResetEvent(false);
+        /// <summary>Tells the window that something needs it now (a question, the end), instead of on its next tick.</summary>
+        public volatile Action Wake;
+        void WakeWindow() { var w = Wake; if (w != null) try { w(); } catch { } }
+        public void SetDone() { Done = true; WakeWindow(); }
+
         public Func<string, bool> AutoAsk;                       // tests
         public Func<List<Conflict>, ConflictChoice> AutoConflicts; // tests
 
@@ -227,6 +232,7 @@ namespace Rc
             if (AutoAsk != null) return AutoAsk(text);
             Answered.Reset();
             AskText = text;
+            WakeWindow();
             while (!Answered.WaitOne(200)) if (Cancel) { AskText = null; return false; }
             AskText = null;
             return AskAnswer;
@@ -238,6 +244,7 @@ namespace Rc
             Answered.Reset();
             ConflictAnswer = null;
             Conflicts = items;
+            WakeWindow();
             while (!Answered.WaitOne(200)) if (Cancel) { Conflicts = null; return new ConflictChoice(); }
             Conflicts = null;
             return ConflictAnswer ?? new ConflictChoice();
@@ -283,7 +290,7 @@ namespace Rc
                 // never leave a child process running unseen
                 try { var p = S.Proc; if (p != null && !p.HasExited) { p.Kill(); S.Add(LogKind.Warn, "The running process was stopped because the job ended."); } } catch { }
                 S.Running = false;
-                S.Done = true;
+                S.SetDone();
             }
         }
 

@@ -23,7 +23,7 @@ namespace Rc
 
         static string RoboExe { get { return Path.Combine(Environment.SystemDirectory, "robocopy.exe"); } }
 
-        class RoboRun { public List<string> Args; public List<string> Check; public string Dest, SrcRoot; }
+        class RoboRun { public List<string> Args; public List<string> Check; public string Dest, SrcRoot; public int NewFiles; public long NewBytes; }
         class Cur { public string Name; public long Size; public double Pct, Start; public bool Failed, Copied; public int Errors, LastError; public RoboRun Run; }
 
         long total, done;
@@ -82,7 +82,9 @@ namespace Rc
                     if (IsMove) args.Add("/MOV");
                     args.Add("/XX");
                     args.AddRange(BaseOptions);
-                    runs.Add(new RoboRun { Args = args, Check = chunk.Select(n => Path.Combine(grp.Key, n)).ToList(), Dest = dest, SrcRoot = grp.Key });
+                    var run = new RoboRun { Args = args, Check = chunk.Select(n => Path.Combine(grp.Key, n)).ToList(), Dest = dest, SrcRoot = grp.Key };
+                    if (AllNew(run)) args.AddRange(new[] { "/XC", "/XN", "/XO" });      // never replaces a file that turns up in the meantime
+                    runs.Add(run);
                 }
             }
             if (runs.Count == 0) throw new Exception("Nothing to do - see the messages above.");
@@ -93,6 +95,7 @@ namespace Rc
             foreach (var run in runs)
             {
                 if (S.Cancel) break;
+                if (run.NewFiles > 0) { files += run.NewFiles; total += run.NewBytes; continue; }      // already known, no dry run needed
                 var p = Start(RoboExe, string.Join(" ", run.Args) + " /L", false, OemEncoding);
                 string line;
                 while ((line = p.StandardOutput.ReadLine()) != null)
@@ -229,6 +232,27 @@ namespace Rc
                 S.Pct = 100;
                 S.Finish("ok", string.Format("Done - {0} file(s), {1} {2} in {3}.", ok, Util.Size(done), Word, Util.Clock(secs)));
             }
+        }
+
+        /// <summary>A few loose files that certainly aren't on the destination yet need no robocopy dry run: all of them will be copied.
+        /// Fills in their number and size; anything unusual (links, unreadable files, network errors) leaves it to the dry run.</summary>
+        static bool AllNew(RoboRun run)
+        {
+            if (run.Check.Count > 8) return false;       // for many files one directory listing by robocopy is quicker
+            try
+            {
+                long bytes = 0;
+                foreach (var f in run.Check)
+                {
+                    var fi = new FileInfo(f);
+                    if (!fi.Exists || (fi.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+                    if (!Native.SurelyMissing(Path.Combine(run.Dest, fi.Name))) return false;
+                    bytes += fi.Length;
+                }
+                run.NewFiles = run.Check.Count; run.NewBytes = bytes;
+                return true;
+            }
+            catch { return false; }
         }
 
         /// <summary>A conflict when the target file already exists (only differing files are listed by robocopy).</summary>
