@@ -47,6 +47,14 @@ namespace Rc
             return CreateHardLinkW(link, existing, IntPtr.Zero) ? 0 : Marshal.GetLastWin32Error();
         }
 
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern int GetFileAttributesW(string path);
+
+        /// <summary>True only when Windows says for certain that nothing has this name (not on a network or access error).</summary>
+        public static bool SurelyMissing(string path)
+        {
+            return GetFileAttributesW(path) == -1 && Marshal.GetLastWin32Error() == 2;   // ERROR_FILE_NOT_FOUND
+        }
+
         public static string ErrorText(int code) { return new System.ComponentModel.Win32Exception(code).Message; }
     }
 
@@ -159,14 +167,21 @@ namespace Rc
     public class TaskbarProgress
     {
         ITaskbarList3 tb;
-        public TaskbarProgress()
+        bool tried;
+        /// <summary>Connects to the taskbar on first use, so opening the window doesn't wait for it.</summary>
+        bool Ready()
         {
-            try { tb = (ITaskbarList3)new TaskbarListRCW(); tb.HrInit(); } catch { tb = null; }
+            if (!tried)
+            {
+                tried = true;
+                try { tb = (ITaskbarList3)new TaskbarListRCW(); tb.HrInit(); } catch { tb = null; }
+            }
+            return tb != null;
         }
-        public void State(IntPtr hwnd, TaskbarState s) { try { if (tb != null) tb.SetProgressState(hwnd, (int)s); } catch { } }
+        public void State(IntPtr hwnd, TaskbarState s) { try { if (Ready()) tb.SetProgressState(hwnd, (int)s); } catch { } }
         public void Value(IntPtr hwnd, double pct)
         {
-            try { if (tb != null) tb.SetProgressValue(hwnd, (ulong)Math.Max(0, Math.Min(1000, pct * 10)), 1000); } catch { }
+            try { if (Ready()) tb.SetProgressValue(hwnd, (ulong)Math.Max(0, Math.Min(1000, pct * 10)), 1000); } catch { }
         }
     }
 }

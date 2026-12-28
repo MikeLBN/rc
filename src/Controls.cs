@@ -109,16 +109,23 @@ namespace Rc
         }
 
         // Windows 11 uses Segoe UI Variable; Windows 10 has Segoe UI
-        static System.Collections.Generic.HashSet<string> families;
+        // asks for each name directly: listing every installed font is slow on a PC with many of them
+        static readonly Dictionary<string, string> found = new Dictionary<string, string>();
         static string FirstInstalled(params string[] names)
         {
-            if (families == null)
+            string hit;
+            lock (found)
             {
-                families = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                try { using (var ifc = new System.Drawing.Text.InstalledFontCollection()) foreach (var f in ifc.Families) families.Add(f.Name); } catch { }
+                if (found.TryGetValue(names[0], out hit)) return hit;
+                hit = names[names.Length - 1];
+                foreach (var n in names)
+                {
+                    // a missing font silently becomes Microsoft Sans Serif, so the name tells
+                    try { using (var f = new Font(n, 9f)) if (string.Equals(f.Name, n, StringComparison.OrdinalIgnoreCase)) { hit = n; break; } } catch { }
+                }
+                found[names[0]] = hit;
             }
-            foreach (var n in names) if (families.Contains(n)) return n;
-            return names[names.Length - 1];
+            return hit;
         }
         public static Font UI(float size) { return new Font(FirstInstalled("Segoe UI Variable Text", "Segoe UI"), size, FontStyle.Regular); }
         public static Font Semi(float size) { return new Font(FirstInstalled("Segoe UI Variable Text Semibold", "Segoe UI Semibold"), size, FontStyle.Regular); }

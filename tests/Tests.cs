@@ -177,6 +177,16 @@ static partial class Tests
         Eq(400005.0, st.Weight, "copy: the operation's size for the queue total is the bytes it copied");
         Eq((double)QueueSizer.SizeOf(new[] { src, Path.Combine(root, "src", "loose.txt") }, null), st.Weight, "copy: the waiting estimate matches what a fresh copy moves");
 
+        // loose files: new ones skip the dry run, existing ones still ask before anything is replaced
+        string l1 = Path.Combine(root, "src", "new one.txt"), l2 = Path.Combine(root, "src", "new two.txt"), ldst = Path.Combine(root, "loose dst");
+        File.WriteAllText(l1, "11"); File.WriteAllText(l2, "222"); Directory.CreateDirectory(ldst);
+        bool asked = false;
+        st = RunJob(Spec(JobMode.Copy, ldst, l1, l2), c => { asked = true; return new ConflictChoice(); });
+        Check(st.Result == "ok" && !asked && st.Weight == 5 && File.ReadAllText(Path.Combine(ldst, "new two.txt")) == "222", "loose files: new ones are copied");
+        File.WriteAllText(l1, "changed"); File.Delete(Path.Combine(ldst, "new two.txt"));
+        st = RunJob(Spec(JobMode.Copy, ldst, l1, l2), c => { asked = c.Count == 1; return new ConflictChoice { Action = "skip" }; });
+        Check(asked && File.ReadAllText(Path.Combine(ldst, "new one.txt")) == "11" && File.Exists(Path.Combine(ldst, "new two.txt")), "loose files: an existing one still asks and is kept");
+
         // nothing to do the second time
         st = RunJob(Spec(JobMode.Copy, dst, src), null);
         Check(st.Result == "ok" && st.Summary.StartsWith("Nothing to copy"), "copy: identical files skipped");
