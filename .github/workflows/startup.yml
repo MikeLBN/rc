@@ -23,12 +23,18 @@ jobs:
         run: |
           gh release download --repo MikeLBN/rc --pattern rc.zip
           Expand-Archive rc.zip old
-          mkdir new | Out-Null; copy build\rc.exe new\
+          mkdir new, noprof, ngen | Out-Null; copy build\rc.exe new\
+          $src = Get-Content src\Program.cs -Raw
+          Set-Content src\Program.cs $src.Replace("            StartProfile();`r`n", "").Replace("            StartProfile();`n", "")
+          if ((Get-Content src\Program.cs -Raw) -match '\n            StartProfile\(\);') { throw 'not removed' }
+          cmd /c build.bat
+          copy build\rc.exe noprof\; copy build\rc.exe ngen\
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\ngen.exe" install "$pwd\ngen\rc.exe" | Select-Object -Last 2
           $data = "$env:LOCALAPPDATA\rc"; mkdir $data -Force | Out-Null
           Set-Content "$data\settings.ini" "CloseOnDone=1"
           mkdir s | Out-Null; Set-Content s\f.txt "hello"
-          $res = @{ old = @(); new = @() }; $arr = @{ old = @(); new = @() }
-          foreach ($i in 0..8) { foreach ($v in 'old','new') {
+          $res = @{ old = @(); new = @(); noprof = @(); ngen = @() }; $arr = @{ old = @(); new = @(); noprof = @(); ngen = @() }
+          foreach ($i in 0..8) { foreach ($v in 'old','new','noprof','ngen') {
             $d = "$pwd\d-$v-$i"; mkdir $d | Out-Null
             $sw = [Diagnostics.Stopwatch]::StartNew()
             $p = Start-Process "$pwd\$v\rc.exe" -ArgumentList "-copy `"$d`" `"$pwd\s\f.txt`"" -PassThru
@@ -40,5 +46,5 @@ jobs:
             "RUN $i $v window=$w copied=$a"
             if ($i -gt 0) { $res[$v] += $w; $arr[$v] += $a }
           } }
-          foreach ($v in 'old','new') { "MEDIAN $v window=$(($res[$v] | sort)[4]) copied=$(($arr[$v] | sort)[4])" }
+          foreach ($v in 'old','new','noprof','ngen') { "MEDIAN $v window=$(($res[$v] | sort)[4]) copied=$(($arr[$v] | sort)[4])" }
           Get-ChildItem "$data\startup"
