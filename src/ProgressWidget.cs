@@ -197,13 +197,56 @@ namespace Rc
         public static bool Shows(bool enabled, bool rcWindowActive, bool busy) { return enabled && busy && !rcWindowActive; }
 
         // ------------------------------------------------------------------ drawing
-        public static string CenterText(WidgetState s)
+        /// <summary>The middle as two lines: a short number (at most 4 characters) and a small word under it.
+        /// Speed: "48.2" / "MB/s"; before any speed: "37" / "%"; paused: "37" / "paused"; measuring: "..." with an empty second line.</summary>
+        public static void CenterParts(WidgetState s, out string top, out string bottom)
         {
-            if (s.Paused) return "Paused";
-            if (s.Speed > 0) return Util.Size(s.Speed) + "/s";
-            if (s.Measuring) return "...";
-            return Math.Floor(Math.Max(0, Math.Min(100, s.Pct))).ToString("N0") + "%";
+            string pct = Math.Floor(Math.Max(0, Math.Min(100, s.Pct))).ToString("0");
+            if (s.Paused) { top = pct; bottom = "paused"; return; }
+            if (s.Speed > 0) { SpeedParts(s.Speed, out top, out bottom); return; }
+            if (s.Measuring) { top = "..."; bottom = ""; return; }
+            top = pct; bottom = "%";
         }
+
+        public static string CenterText(WidgetState s) { string t, b; CenterParts(s, out t, out b); return (t + " " + b).Trim(); }
+
+        static readonly string[] SpeedUnits = { "B/s", "KB/s", "MB/s", "GB/s", "TB/s" };
+
+        /// <summary>Speed with three significant digits, so the number never gets wider than 4 characters ("0.98", "48.2", "812").</summary>
+        public static void SpeedParts(double bytesPerSec, out string number, out string unit)
+        {
+            double v = Math.Max(0, bytesPerSec);
+            int u = 0;
+            while (v >= 999.5 && u < SpeedUnits.Length - 1) { v /= 1024; u++; }
+            if (u == 0) number = v.ToString("0");
+            else if (v >= 99.95) number = v.ToString("0");
+            else if (v >= 9.995) number = v.ToString("0.0");
+            else number = v.ToString("0.00");
+            unit = SpeedUnits[u];
+        }
+
+        // one size for each line in every state (points at 100 % scaling; the picture is drawn at 96 dpi)
+        const float NumberPt = 12f, WordPt = 7.5f;
+
+        /// <summary>Width the middle text may use, and whether the widest number and word fit at this size (checked by the tests).</summary>
+        public static bool TextFits(int px, out string detail)
+        {
+            float k = px / (float)BaseSize;
+            float room = px - 2 * RingsInset(k) - 4 * k;
+            using (var bmp = new Bitmap(4, 4))
+            using (var g = Graphics.FromImage(bmp))
+            using (var f1 = Theme.Semi(NumberPt * k))
+            using (var f2 = Theme.UI(WordPt * k))
+            {
+                float w1 = 0, w2 = 0;
+                foreach (var t in new[] { "0.00", "88.8", "888", "100", "..." }) w1 = Math.Max(w1, g.MeasureString(t, f1).Width);
+                foreach (var t in new[] { "paused", "MB/s", "KB/s", "GB/s", "TB/s", "B/s", "%" }) w2 = Math.Max(w2, g.MeasureString(t, f2).Width);
+                detail = string.Format("number {0:0.0} px, word {1:0.0} px, room {2:0.0} px", w1, w2, room);
+                return w1 <= room && w2 <= room;
+            }
+        }
+
+        static float RingsInset(float k) { return 1.5f * k + 5f * k + 3.5f * k + 3f * k + 7f * k; }   // edge + gap + outer ring + gap + inner ring
 
         /// <summary>The widget as a picture with transparent corners (also used by the tests).</summary>
         public static Bitmap Render(WidgetState s, int px)
@@ -230,43 +273,25 @@ namespace Rc
                 float innerW = 7f * k, innerInset = outerInset + outerW + 3f * k;
                 DrawRing(g, px, innerInset, innerW, s.Pct, Theme.Track, ring);
 
-                // speed (number above, unit below) in the middle
-                string text = CenterText(s);
-                string top = text, bottom = "";
-                int sp = text.IndexOf(' ');
-                if (!s.Paused && sp > 0) { top = text.Substring(0, sp); bottom = text.Substring(sp + 1); }
-                float inner = px - 2 * (innerInset + innerW) - 4 * k;
-                using (var f1 = FitFont(g, top, inner, (bottom.Length > 0 ? 12f : 11f) * k / ScaleOf(g)))
-                using (var f2 = Theme.UI(7.5f * k / ScaleOf(g)))
+                // speed (number above, unit below) in the middle: the same fonts and the same two line positions in every state
+                string top, bottom;
+                CenterParts(s, out top, out bottom);
+                using (var f1 = Theme.Semi(NumberPt * k / ScaleOf(g)))
+                using (var f2 = Theme.UI(WordPt * k / ScaleOf(g)))
                 using (var tb = new SolidBrush(s.Paused ? Theme.Amber : Theme.Text))
-                using (var mb = new SolidBrush(Theme.Muted))
+                using (var mb = new SolidBrush(s.Paused ? Theme.Amber : Theme.Muted))
                 using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
                 {
-                    float cy = px / 2f;
-                    if (bottom.Length == 0) g.DrawString(top, f1, tb, new RectangleF(0, cy - 12 * k, px, 24 * k), sf);
-                    else
-                    {
-                        float h1 = f1.GetHeight(g), h2 = f2.GetHeight(g);
-                        float y0 = cy - (h1 + h2 - 2 * k) / 2f;
-                        g.DrawString(top, f1, tb, new RectangleF(0, y0, px, h1), sf);
-                        g.DrawString(bottom, f2, mb, new RectangleF(0, y0 + h1 - 2 * k, px, h2), sf);
-                    }
+                    float cy = px / 2f, h1 = f1.GetHeight(g), h2 = f2.GetHeight(g);
+                    float y0 = cy - (h1 + h2 - 2 * k) / 2f;
+                    g.DrawString(top, f1, tb, new RectangleF(0, y0, px, h1), sf);
+                    if (bottom.Length > 0) g.DrawString(bottom, f2, mb, new RectangleF(0, y0 + h1 - 2 * k, px, h2), sf);
                 }
             }
             return bmp;
         }
 
         static float ScaleOf(Graphics g) { return g.DpiY / 72f * 72f / 96f; }   // font points are scaled by the bitmap's DPI (96 for a new bitmap)
-
-        static Font FitFont(Graphics g, string text, float width, float size)
-        {
-            for (float s = size; ; s -= 0.5f)
-            {
-                var f = Theme.Semi(Math.Max(5f, s));
-                if (s <= 5f || g.MeasureString(text, f).Width <= width) return f;
-                f.Dispose();
-            }
-        }
 
         static Color Lighter(Color c) { return Theme.Dark ? ControlPaint.Light(c, 0.3f) : ControlPaint.Light(c, 0.25f); }
 

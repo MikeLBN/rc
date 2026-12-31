@@ -26,10 +26,21 @@ static partial class Tests
         Eq(new Point(1920 - 84, 1040 - 84), ProgressWidget.Place(new Point(5000, 3000), size, new List<Rectangle> { main }, main, 24), "widget: spot on an unplugged screen comes back onto the main one");
         Eq(new Point(0, 0), ProgressWidget.Place(new Point(-200, -50), size, areas, main, 24), "widget: dragged past the top-left edge stays on screen");
 
-        Eq("Paused", ProgressWidget.CenterText(new WidgetState { Paused = true, Speed = 1000 }), "widget: middle says Paused");
-        Eq(Util.Size(50 * 1048576.0) + "/s", ProgressWidget.CenterText(new WidgetState { Speed = 50 * 1048576.0, Pct = 40 }), "widget: middle shows the speed");
-        Eq("40%", ProgressWidget.CenterText(new WidgetState { Pct = 40.7 }), "widget: middle shows the percent while there's no speed yet");
+        Eq("55 paused", ProgressWidget.CenterText(new WidgetState { Paused = true, Speed = 1000, Pct = 55.6 }), "widget: middle says paused under the percent");
+        Eq("40 %", ProgressWidget.CenterText(new WidgetState { Pct = 40.7 }), "widget: middle shows the percent while there's no speed yet");
         Eq("...", ProgressWidget.CenterText(new WidgetState { Measuring = true }), "widget: middle shows ... while measuring");
+        string n, u;
+        var speeds = new[] { 0.4, 999, 1000, 9.99 * 1024, 48.2 * 1048576, 99.96 * 1048576, 999.4 * 1048576, 999.7 * 1048576, 5.5 * 1073741824.0, 2e15 };
+        bool narrow = true; var shown = new List<string>();
+        foreach (var sp in speeds) { ProgressWidget.SpeedParts(sp, out n, out u); shown.Add(n + " " + u); if (n.Length > 4) narrow = false; }
+        Check(narrow, "widget: speed number never wider than 4 characters (" + string.Join(", ", shown) + ")");
+        ProgressWidget.SpeedParts(48.2 * 1048576, out n, out u);
+        Check(u == "MB/s" && (n == "48.2" || n == "48,2"), "widget: 48.2 MB/s shown as 48.2 / MB/s");
+        foreach (int px in new[] { 84, 105, 126, 147 })
+        {
+            string why;
+            Check(ProgressWidget.TextFits(px, out why), "widget: widest number and word fit inside the ring at " + (px * 100 / 84) + "% (" + why + ")");
+        }
 
         string t = ProgressWidget.TooltipText("Copy to movies", "Copying", 37.4, "1.2 GB of 3.4 GB" + Util.Dot + "file 3 of 12" + Util.Dot + "2 min 10 s left",
                                               "film.mkv", "54% of 1.1 GB" + Util.Dot + "D:\\Films", 48.2 * 1048576, false, 2, "");
@@ -55,6 +66,8 @@ static partial class Tests
             {
                 new WidgetState { Pct = 37, FilePct = 64, Speed = 48.2 * 1048576, Accent = Theme.Accent(JobMode.Copy) },
                 new WidgetState { Pct = 82, FilePct = 15, Speed = 812 * 1024, Accent = Theme.Accent(JobMode.Move) },
+                new WidgetState { Pct = 64, FilePct = 40, Speed = 1.2 * 1073741824.0, Accent = Theme.Accent(JobMode.Copy) },
+                new WidgetState { Pct = 9, FilePct = 70, Speed = 5.3 * 1024, Accent = Theme.Accent(JobMode.Backup) },
                 new WidgetState { Pct = 55, FilePct = 90, Paused = true, Accent = Theme.Accent(JobMode.Copy) },
                 new WidgetState { Pct = 20, FilePct = -1, Measuring = false, Accent = Theme.Accent(JobMode.Backup) },
                 new WidgetState { Pct = 100, FilePct = -1, Bar = BarState.Error, Accent = Theme.Accent(JobMode.Copy) },
