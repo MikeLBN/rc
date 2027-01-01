@@ -111,6 +111,28 @@ static partial class Tests
                 Check(Screen.FromControl(w).WorkingArea.Contains(w.Bounds), "widget: on the screen above the taskbar (" + w.Bounds + ", " + suffix + ")");
                 for (int i = 0; i < 3; i++) { w.SetState(states[i], "tip " + i); Application.DoEvents(); }
                 Check(true, "widget: state changes redraw without errors (" + suffix + ")");
+                // the themed hover card: rounded, in the theme's colors, beside the widget, not taking the focus
+                string sample = ProgressWidget.TooltipText("Copy to Movies", "Copying", 37.4, "1.20 GB of 3.40 GB" + Util.Dot + "file 3 of 12" + Util.Dot + "2 min 10 s left",
+                                                           "Episode 03.mkv", "54% of 1.10 GB" + Util.Dot + "D:\\Series", 48.2 * 1048576, false, 2, "");
+                using (var card = WidgetTip.Render(sample, px / (float)ProgressWidget.BaseSize))
+                {
+                    Check(card.GetPixel(0, 0).A == 0 && card.GetPixel(card.Width / 2, card.Height / 2).A > 240, "widget tip: rounded card with see-through corners (" + suffix + ")");
+                    using (var pic = new Bitmap(card.Width + 32, card.Height + 32))
+                    using (var g = Graphics.FromImage(pic))
+                    {
+                        g.Clear(Theme.Dark ? Color.FromArgb(0x10, 0x30, 0x50) : Color.FromArgb(0xC8, 0xDC, 0xF0));
+                        g.DrawImage(card, 16, 16);
+                        pic.Save(Path.Combine(dir, "widget-tip-" + suffix + ".png"), ImageFormat.Png);
+                    }
+                }
+                using (var tipWin = new WidgetTip())
+                {
+                    tipWin.ShowFor(w.Bounds, sample);
+                    for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+                    Check(tipWin.Visible && Form.ActiveForm != tipWin && Screen.FromControl(tipWin).WorkingArea.Contains(tipWin.Bounds) && !tipWin.Bounds.IntersectsWith(w.Bounds),
+                          "widget tip: shows beside the widget, on screen, without taking the focus (" + tipWin.Bounds + ", " + suffix + ")");
+                    tipWin.Hide();
+                }
                 w.Hide(); host.Close();
             }
         }

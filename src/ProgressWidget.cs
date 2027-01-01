@@ -28,7 +28,8 @@ namespace Rc
 
         public event EventHandler Clicked;
         WidgetState state = new WidgetState();
-        readonly ToolTip tip = new ToolTip { ShowAlways = true, InitialDelay = 400, ReshowDelay = 200, AutoPopDelay = 30000 };
+        readonly WidgetTip tip = new WidgetTip();                     // rc's own themed hover card
+        readonly Timer hoverTimer = new Timer { Interval = 400 };
         string tipText = "";
         int tipAt;
         Point downAt, formAt;
@@ -44,7 +45,16 @@ namespace Rc
             int px = Px;
             Size = new Size(px, px);
             Location = StartLocation(Size);
+            hoverTimer.Tick += (s, e) =>
+            {
+                hoverTimer.Stop();
+                if (!down && Visible && Bounds.Contains(Cursor.Position)) tip.ShowFor(Bounds, tipText);
+            };
         }
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); if (!down) hoverTimer.Start(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hoverTimer.Stop(); tip.Hide(); }
+        protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (!Visible) { hoverTimer.Stop(); tip.Hide(); } }
 
         /// <summary>Diameter in pixels for the current screen scaling.</summary>
         public static int Px { get { using (var g = Graphics.FromHwnd(IntPtr.Zero)) return (int)Math.Round(BaseSize * g.DpiX / 96f); } }
@@ -78,7 +88,7 @@ namespace Rc
             if (changed && IsHandleCreated) Redraw();
             // the text changes every few hundred ms (bytes done); once a second is plenty and doesn't flicker
             if (tooltip != tipText && (tipText.Length == 0 || unchecked(Environment.TickCount - tipAt) >= 1000))
-            { tipText = tooltip; tipAt = Environment.TickCount; tip.SetToolTip(this, tooltip); }
+            { tipText = tooltip; tipAt = Environment.TickCount; tip.UpdateText(tooltip); }
         }
 
         static bool Differs(WidgetState a, WidgetState b)
@@ -132,6 +142,7 @@ namespace Rc
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left) return;
             down = true; dragged = false; downAt = Cursor.Position; formAt = Location;
+            hoverTimer.Stop(); tip.Hide();
             Capture = true;
         }
 
@@ -141,7 +152,7 @@ namespace Rc
             if (!down) return;
             var p = Cursor.Position;
             int dx = p.X - downAt.X, dy = p.Y - downAt.Y;
-            if (!dragged && (Math.Abs(dx) > SystemInformation.DragSize.Width / 2 || Math.Abs(dy) > SystemInformation.DragSize.Height / 2)) { dragged = true; tip.Hide(this); }
+            if (!dragged && (Math.Abs(dx) > SystemInformation.DragSize.Width / 2 || Math.Abs(dy) > SystemInformation.DragSize.Height / 2)) { dragged = true; tip.Hide(); }
             if (dragged) Location = new Point(formAt.X + dx, formAt.Y + dy);
         }
 
@@ -324,7 +335,10 @@ namespace Rc
         [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr hdc, IntPtr obj);
         [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
 
-        void SetBitmap(Bitmap bmp)
+        void SetBitmap(Bitmap bmp) { SetLayered(this, bmp); }
+
+        /// <summary>Puts a picture with transparency on a layered window, at the window's place (also used by the hover card).</summary>
+        public static void SetLayered(Form f, Bitmap bmp)
         {
             IntPtr screen = GetDC(IntPtr.Zero), mem = CreateCompatibleDC(screen), hbmp = IntPtr.Zero, old = IntPtr.Zero;
             try
@@ -333,9 +347,9 @@ namespace Rc
                 old = SelectObject(mem, hbmp);
                 var size = new SIZE(bmp.Width, bmp.Height);
                 var src = new POINT(0, 0);
-                var dst = new POINT(Left, Top);
+                var dst = new POINT(f.Left, f.Top);
                 var blend = new BLENDFUNCTION { Op = 0 /* AC_SRC_OVER */, Flags = 0, Alpha = 255, Format = 1 /* AC_SRC_ALPHA */ };
-                UpdateLayeredWindow(Handle, screen, ref dst, ref size, mem, ref src, 0, ref blend, 2 /* ULW_ALPHA */);
+                UpdateLayeredWindow(f.Handle, screen, ref dst, ref size, mem, ref src, 0, ref blend, 2 /* ULW_ALPHA */);
             }
             finally
             {
@@ -350,7 +364,7 @@ namespace Rc
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) tip.Dispose();
+            if (disposing) { hoverTimer.Dispose(); tip.Dispose(); }
             base.Dispose(disposing);
         }
     }
